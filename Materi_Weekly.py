@@ -169,6 +169,28 @@ st.markdown("""
         .ratio-badge.low { background-color: #DCFCE7; color: #15803D; }
         .ratio-badge.na { background-color: transparent; color: #94A3B8; font-weight: 500; }
 
+        /* Badge Indikator Filter Cabang Aktif pada Top TID & SLM Follow-up */
+        .section-title-row {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            flex-wrap: wrap;
+            margin-bottom: 4px;
+            margin-top: 0px;
+        }
+        .filter-pill {
+            display: inline-block;
+            font-size: 9.5px;
+            font-weight: 700;
+            color: #C2410C;
+            background-color: #FFF7ED;
+            border: 1px solid #FDBA74;
+            border-radius: 99px;
+            padding: 1px 7px;
+            line-height: 1.3;
+            white-space: nowrap;
+        }
+
         /* Accordion Utama Breakdown by Problem Type (Instant Toggle, Zero Reload) */
         details.breakdown-acc {
             margin-bottom: 12px;
@@ -382,6 +404,31 @@ st.markdown("""
             min-height: 38px !important; height: 38px !important;
             border-radius: 6px !important; color: #00529C !important;
             border-color: #CBD5E1 !important;
+        }
+
+        /* Mini Selectbox khusus Filter Cabang di baris judul Top Problem Terminal IDs */
+        div[class*="st-key-tid_branch_filter_"],
+        div[data-testid="stSelectbox"]:has(input[aria-label*="FilterCabangTID"]) {
+            margin-top: -4px !important;
+            margin-bottom: 2px !important;
+        }
+        div[class*="st-key-tid_branch_filter_"] div[data-baseweb="select"] > div,
+        div[data-testid="stSelectbox"]:has(input[aria-label*="FilterCabangTID"]) div[data-baseweb="select"] > div {
+            min-height: 26px !important;
+            height: 26px !important;
+            font-size: 10.5px !important;
+            font-weight: 700 !important;
+            padding-top: 0px !important;
+            padding-bottom: 0px !important;
+            border-radius: 5px !important;
+            color: #00529C !important;
+            background-color: #FFFFFF !important;
+            border-color: #CBD5E1 !important;
+        }
+        div[class*="st-key-tid_branch_filter_"] div[data-baseweb="select"] svg,
+        div[data-testid="stSelectbox"]:has(input[aria-label*="FilterCabangTID"]) div[data-baseweb="select"] svg {
+            width: 14px !important;
+            height: 14px !important;
         }
 
         /* Tombol Refresh atas sejajar 38px dengan dropdown & fullscreen */
@@ -705,6 +752,31 @@ def format_ratio_badge(hit_val, tid_count, nat_avg_ratio):
     else:
         cls = "low"
     return f"<span class='ratio-badge {cls}' title='{esc(tip)}'>{ratio:.2f}</span>"
+
+
+def compute_non_overlapping_positions(y_prev_list, y_curr_list, max_y):
+    """Hitung posisi label per titik grafik agar angka dua garis tidak pernah saling menindih."""
+    pos_prev, pos_curr = [], []
+    low_thresh = float(max_y) * 0.14
+    for vp, vc in zip(y_prev_list, y_curr_list):
+        low_val = min(float(vp), float(vc))
+        if low_val > 0 and low_val < low_thresh:
+            # Kedua titik sangat dekat sumbu X -> pisahkan kiri/kanan atas agar bebas dari nama cabang
+            if float(vc) >= float(vp):
+                pos_curr.append("top right")
+                pos_prev.append("top left")
+            else:
+                pos_prev.append("top right")
+                pos_curr.append("top left")
+        else:
+            # Nilai lebih tinggi (atau seri) di atas titik, nilai lebih rendah di bawah titik
+            if float(vc) >= float(vp):
+                pos_curr.append("top center")
+                pos_prev.append("bottom center")
+            else:
+                pos_prev.append("top center")
+                pos_curr.append("bottom center")
+    return pos_prev, pos_curr
 
 
 def clean_display_str(val):
@@ -1063,11 +1135,11 @@ def build_problem_breakdown_html(
         br_sub_dict = sub_meta["CABANG"].to_dict() if "CABANG" in sub_meta.columns else {}
 
         piv_tid["Location"] = [
-            (loc_master_dict.get(t) or loc_sub_dict.get(t) or "-")
+            (loc_sub_dict.get(t) or loc_master_dict.get(t) or "-")
             for t in piv_tid.index
         ]
         piv_tid["Branch"] = [
-            (br_master_dict.get(t) or br_sub_dict.get(t) or "-")
+            (br_sub_dict.get(t) or br_master_dict.get(t) or "-")
             for t in piv_tid.index
         ]
 
@@ -2103,10 +2175,14 @@ elif menu_pilihan in kategori_valid:
             loc_latest_map = df_latest_meta["LOKASI"].to_dict() if "LOKASI" in df_latest_meta.columns else {}
             br_latest_map = df_latest_meta["CABANG"].to_dict() if "CABANG" in df_latest_meta.columns else {}
 
+            df_curr_meta = df_curr_m[df_curr_m["TID"] != ""].drop_duplicates("TID", keep="last").set_index("TID")
+            loc_curr_map = df_curr_meta["LOKASI"].to_dict() if "LOKASI" in df_curr_meta.columns else {}
+            br_curr_map = df_curr_meta["CABANG"].to_dict() if "CABANG" in df_curr_meta.columns else {}
+
             df_top_tid = pivot_tid.copy()
             df_top_tid["PREV"] = [int(prev_counts_tid_map.get(t, 0)) for t in df_top_tid.index]
-            df_top_tid["Location"] = [(loc_latest_map.get(t) or "-") for t in df_top_tid.index]
-            df_top_tid["Branch"] = [(br_latest_map.get(t) or "-") for t in df_top_tid.index]
+            df_top_tid["Location"] = [(loc_curr_map.get(t) or loc_latest_map.get(t) or "-") for t in df_top_tid.index]
+            df_top_tid["Branch"] = [(br_curr_map.get(t) or br_latest_map.get(t) or "-") for t in df_top_tid.index]
             df_top_tid = df_top_tid[df_top_tid[sort_col] > 0]
             df_top_tid = df_top_tid.sort_values(
                 by=[sort_col, "TOTAL", "PREV"], ascending=[False, False, False]
@@ -2131,6 +2207,9 @@ elif menu_pilihan in kategori_valid:
                     (float(v) / float(tc)) if tc > 0 else 0.0
                     for v, tc in zip(df_top_branch[sort_col], df_top_branch["TID_COUNT"])
                 ]
+                df_top_branch = df_top_branch.sort_values(
+                    by=[sort_col, "TOTAL", "PREV"], ascending=[False, False, False]
+                )
                 total_week_hits = float(df_top_branch[sort_col].sum())
                 nat_avg_ratio = (total_week_hits / float(total_atm)) if total_atm > 0 else 0.0
 
@@ -2313,8 +2392,52 @@ elif menu_pilihan in kategori_valid:
         st.empty()
 
     with col_right:
-        st.markdown(f"<div class='section-title'>Top {menu_pilihan} Problem Terminal IDs</div>", unsafe_allow_html=True)
-        if not df_top_tid.empty:
+        # FILTER CABANG MINI (OPSI 1) -> MENYARING TOP TID & ISSUE RESOLUTION FOLLOW-UP SEREMPAK
+        branch_hit_map = df_top_branch[sort_col].to_dict() if not df_top_branch.empty else {}
+        if not df_top_branch.empty:
+            branch_opts = ["Semua Cabang"] + [b for b in df_top_branch.index.tolist() if b]
+        elif not df_top_tid.empty:
+            branch_opts = ["Semua Cabang"] + sorted([b for b in df_top_tid["Branch"].unique().tolist() if b and b != "-"])
+        else:
+            branch_opts = ["Semua Cabang"]
+
+        col_tid_title, col_tid_filter = st.columns([6.6, 3.4])
+        with col_tid_filter:
+            selected_tid_branch = st.selectbox(
+                "FilterCabangTID",
+                options=branch_opts,
+                index=0,
+                format_func=lambda b: (
+                    "Semua Cabang"
+                    if b == "Semua Cabang"
+                    else (f"{b} ({int(branch_hit_map[b])})" if b in branch_hit_map else b)
+                ),
+                key=f"tid_branch_filter_{current_cat}_{selected_period}_{selected_week}",
+                label_visibility="collapsed",
+            )
+
+        if selected_tid_branch != "Semua Cabang" and not df_top_tid.empty:
+            df_top_tid_view = df_top_tid[df_top_tid["Branch"] == selected_tid_branch]
+            filt_hits = int(df_top_tid_view[sort_col].sum())
+            filt_tids = len(df_top_tid_view)
+            wk_tag = selected_week if selected_week != "TOTAL" else f"Σ {curr_meta['short']}"
+            tid_badge_html = f"<span class='filter-pill'>{esc(selected_tid_branch)} • {esc(wk_tag)}: {filt_hits} hit • {filt_tids} TID</span>"
+            slm_badge_html = f"<span class='filter-pill'>{esc(selected_tid_branch)} • {filt_tids} TID</span>"
+        else:
+            df_top_tid_view = df_top_tid
+            tid_badge_html = ""
+            slm_badge_html = ""
+
+        with col_tid_title:
+            st.markdown(
+                f"<div class='section-title-row'>"
+                f"<span class='section-title' style='margin-bottom:0;'>Top {menu_pilihan} Problem Terminal IDs</span>"
+                f"{tid_badge_html}"
+                f"</div>",
+                unsafe_allow_html=True,
+            )
+
+        if not df_top_tid_view.empty:
             html_t4_rows = "".join([
                 f"<tr><td>{i}</td><td style='font-weight:600;'>{esc(tid)}</td>"
                 f"<td style='text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:130px;' title='{esc(row['Location'])}'>{esc(row['Location'])}</td>"
@@ -2323,7 +2446,7 @@ elif menu_pilihan in kategori_valid:
                 f"<td>{fmt_vis(row['W1'], show_w1)}</td><td>{fmt_vis(row['W2'], show_w2)}</td>"
                 f"<td>{fmt_vis(row['W3'], show_w3)}</td><td>{fmt_vis(row['W4'], show_w4)}</td>"
                 f"<td style='font-weight:600;'>{fmt_vis(row['TOTAL'], True)}</td></tr>"
-                for i, (tid, row) in enumerate(df_top_tid.iterrows(), 1)
+                for i, (tid, row) in enumerate(df_top_tid_view.iterrows(), 1)
             ])
         else:
             html_t4_rows = "<tr><td colspan='10'>No Data Available</td></tr>"
@@ -2336,14 +2459,20 @@ elif menu_pilihan in kategori_valid:
             unsafe_allow_html=True,
         )
 
-        st.markdown(f"<div class='section-title'>{menu_pilihan} Issue Resolution Follow-up</div>", unsafe_allow_html=True)
-        if not df_top_tid.empty:
+        st.markdown(
+            f"<div class='section-title-row'>"
+            f"<span class='section-title' style='margin-bottom:0;'>{menu_pilihan} Issue Resolution Follow-up</span>"
+            f"{slm_badge_html}"
+            f"</div>",
+            unsafe_allow_html=True,
+        )
+        if not df_top_tid_view.empty:
             html_t5_rows = "".join([
                 f"<tr><td>{i}</td><td style='font-weight:600;'>{esc(tid)}</td>"
-                f"<td style='text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:130px;' title='{esc(df_top_tid.loc[tid, 'Location'])}'>{esc(df_top_tid.loc[tid, 'Location'])}</td>"
+                f"<td style='text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:130px;' title='{esc(df_top_tid_view.loc[tid, 'Location'])}'>{esc(df_top_tid_view.loc[tid, 'Location'])}</td>"
                 f"<td style='text-align:left;'>{esc(dict_slm_tgl.get(tid, '-'))}</td>"
                 f"<td style='text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:150px;' title='{esc(dict_slm_act.get(tid, 'Belum ada log visit teknisi terbaru'))}'>{esc(dict_slm_act.get(tid, 'Belum ada log visit teknisi terbaru'))}</td></tr>"
-                for i, tid in enumerate(df_top_tid.index, 1)
+                for i, tid in enumerate(df_top_tid_view.index, 1)
             ])
         else:
             html_t5_rows = "<tr><td colspan='5'>No Data</td></tr>"
@@ -2420,6 +2549,8 @@ elif menu_pilihan in kategori_valid:
                 lbl_p_name = l_p
                 lbl_c_name = col_curr
 
+            pos_p, pos_c = compute_non_overlapping_positions(y_p, y_c, max_y)
+
             fig.add_trace(
                 go.Scatter(
                     x=df_chart.index.tolist(),
@@ -2427,8 +2558,11 @@ elif menu_pilihan in kategori_valid:
                     mode="lines+markers+text",
                     name=lbl_p_name,
                     text=text_p,
-                    textposition="top center",
+                    textposition=pos_p,
+                    textfont=dict(size=9.5, color="#475569"),
+                    cliponaxis=False,
                     line=dict(color="#64748B", width=2, shape="spline"),
+                    marker=dict(size=6, color="#64748B"),
                 )
             )
             fig.add_trace(
@@ -2438,17 +2572,20 @@ elif menu_pilihan in kategori_valid:
                     mode="lines+markers+text",
                     name=lbl_c_name,
                     text=text_c,
-                    textposition="top center",
+                    textposition=pos_c,
+                    textfont=dict(size=10, color="#C2410C"),
+                    cliponaxis=False,
                     line=dict(color="#F37021", width=3, shape="spline"),
+                    marker=dict(size=7, color="#F37021"),
                 )
             )
             fig.update_layout(
-                margin=dict(l=10, r=10, t=25, b=5),
-                legend=dict(orientation="h", yanchor="bottom", y=1.05, xanchor="center", x=0.5),
-                xaxis=dict(showgrid=False),
-                yaxis=dict(showgrid=True, range=[0, max_y * 1.42]),
+                margin=dict(l=12, r=12, t=24, b=8),
+                legend=dict(orientation="h", yanchor="bottom", y=1.04, xanchor="center", x=0.5),
+                xaxis=dict(showgrid=False, tickfont=dict(size=10, color="#334155")),
+                yaxis=dict(showgrid=True, range=[0, max_y * 1.45], tickfont=dict(size=9.5, color="#64748B")),
                 plot_bgcolor="rgba(0,0,0,0)",
-                height=115,
+                height=128,
             )
             st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
 
