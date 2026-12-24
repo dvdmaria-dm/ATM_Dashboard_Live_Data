@@ -153,7 +153,7 @@ st.markdown("""
         .sla-pill.fast { background-color: #FFF7ED; color: #C2410C; border: 1px solid #FDBA74; }
         .sla-pill.std { background-color: #EFF6FF; color: #00529C; border: 1px solid #BFDBFE; }
 
-        /* Accordion / Collapsible Breakdown by Problem Type (Instant Toggle, Zero Reload) */
+        /* Accordion Utama Breakdown by Problem Type (Instant Toggle, Zero Reload) */
         details.breakdown-acc {
             margin-bottom: 12px;
             border-radius: 6px;
@@ -214,9 +214,119 @@ st.markdown("""
             display: inline-block;
             line-height: 1;
         }
-        details.breakdown-acc[open] .acc-chevron {
+        details.breakdown-acc[open] > summary .acc-chevron {
             transform: rotate(180deg);
             color: #F37021;
+        }
+
+        /* Nested Drill-Down per Tipe Problem -> Daftar TID */
+        .drill-section-hdr {
+            background-color: #F1F5F9;
+            border-top: 1px solid #E2E8F0;
+            border-bottom: 1px solid #E2E8F0;
+            padding: 4px 10px;
+            font-size: 9.5px;
+            font-weight: 700;
+            color: #475569;
+            text-transform: uppercase;
+            letter-spacing: 0.4px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        details.prob-drill {
+            border-bottom: 1px solid #E2E8F0;
+            background-color: #FFFFFF;
+        }
+        details.prob-drill:last-child {
+            border-bottom: none;
+        }
+        details.prob-drill > summary {
+            list-style: none;
+            cursor: pointer;
+            padding: 5.5px 10px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            user-select: none;
+            background-color: #FFFFFF;
+            transition: background-color 0.15s ease;
+        }
+        details.prob-drill > summary::-webkit-details-marker {
+            display: none;
+        }
+        details.prob-drill > summary:hover {
+            background-color: #F8FAFC;
+        }
+        details.prob-drill[open] > summary {
+            background-color: #EFF6FF;
+            border-bottom: 1px solid #DBEAFE;
+        }
+        .drill-left {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 10.5px;
+            font-weight: 700;
+            color: #0F172A;
+        }
+        .drill-right {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
+            justify-content: flex-end;
+        }
+        .drill-chip {
+            font-size: 9.5px;
+            font-weight: 600;
+            color: #334155;
+            background-color: #F1F5F9;
+            border: 1px solid #E2E8F0;
+            border-radius: 99px;
+            padding: 1px 7px;
+            white-space: nowrap;
+        }
+        .drill-chip.warn {
+            color: #9A3412;
+            background-color: #FFF7ED;
+            border-color: #FED7AA;
+        }
+        .drill-chip.night {
+            color: #1E3A8A;
+            background-color: #EEF2FF;
+            border-color: #C7D2FE;
+        }
+        .drill-chevron {
+            font-size: 10px;
+            font-weight: 800;
+            color: #64748B;
+            transition: transform 0.2s ease, color 0.2s ease;
+            display: inline-block;
+            line-height: 1;
+        }
+        details.prob-drill[open] > summary .drill-chevron {
+            transform: rotate(180deg);
+            color: #F37021;
+        }
+        .drill-table-wrap {
+            max-height: 175px;
+            overflow-y: auto;
+            overflow-x: auto;
+            background-color: #FFFFFF;
+        }
+        .drill-table-wrap::-webkit-scrollbar { width: 5px; height: 5px; }
+        .drill-table-wrap::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 4px; }
+        .dash-table.drill-table th {
+            background-color: #1E40AF;
+            font-size: 8.5px;
+            padding: 4px 3px;
+            border-bottom: 1px solid #1E3A8A;
+        }
+        .dash-table.drill-table td {
+            font-size: 10px;
+            padding: 3.5px 3px;
         }
 
         .log-table {
@@ -541,6 +651,23 @@ def normalize_detail_problem(val):
     return norm
 
 
+def extract_hour_from_timestamp(val):
+    """Ambil jam (0-23) dari kolom WAKTU INSERT untuk deteksi hit Jam Malam (21:00-06:00 WIB)."""
+    s = clean_display_str(val)
+    if not s:
+        return None
+    m = re.search(r"(?:^|[\sT])(\d{1,2}):(\d{2})(?::\d{2})?(?:\s*(AM|PM))?", s, flags=re.IGNORECASE)
+    if not m:
+        return None
+    hour = int(m.group(1))
+    ampm = m.group(3).upper() if m.group(3) else ""
+    if ampm == "PM" and hour < 12:
+        hour += 12
+    elif ampm == "AM" and hour == 12:
+        hour = 0
+    return hour if 0 <= hour <= 23 else None
+
+
 def normalize_week(val):
     s = re.sub(r"\s+", "", str(val or "").strip().upper())
     if s in ("W1", "WEEK1", "1"):
@@ -659,16 +786,21 @@ def build_problem_breakdown_html(
     cat_upper,
     df_curr_m,
     df_prev_m,
+    df_master_ref,
     active_weeks,
+    selected_week,
     show_w1,
     show_w2,
     show_w3,
     show_w4,
     curr_short,
     prev_short,
+    dict_slm_tgl,
+    dict_slm_act,
 ):
-    """Membangun Accordion/Collapsible HTML5 Breakdown Problem Type (default tertutup, klik buka-tutup instan)."""
+    """Accordion Breakdown Problem Type + kolom Unik TID + Nested Drill-Down sampai level TID (Zero Reload)."""
     include_sla = cat_upper == "OUT FLM"
+    include_night = cat_upper == "OUT FLM"
     canonical_order = OUT_FLM_CANONICAL_ORDER if include_sla else DF_REPEAT_CANONICAL_ORDER
 
     has_curr_detail = (not df_curr_m.empty) and (df_curr_m["DETAIL_PROBLEM"] != "").any()
@@ -702,6 +834,10 @@ def build_problem_breakdown_html(
     pivot_bd = pivot_bd[["W1", "W2", "W3", "W4"]].astype(int)
     pivot_bd["TOTAL"] = pivot_bd[active_weeks].sum(axis=1).astype(int)
 
+    # Hitung Unique TID per Problem Type (pada periode & minggu aktif)
+    uniq_tid_series = df_c[df_c["TID"] != ""].groupby("PROB_KEY")["TID"].nunique().astype(int)
+    pivot_bd["UNIQ_TID"] = pivot_bd.index.map(uniq_tid_series).fillna(0).astype(int)
+
     if has_prev_detail:
         df_p = df_prev_m.copy()
         df_p["PROB_KEY"] = df_p["DETAIL_PROBLEM"].apply(lambda x: x if x != "" else "LAINNYA")
@@ -709,6 +845,7 @@ def build_problem_breakdown_html(
         all_keys = pivot_bd.index.union(prev_series.index)
         pivot_bd = pivot_bd.reindex(all_keys, fill_value=0)
         pivot_bd["PREV"] = pivot_bd.index.map(prev_series).fillna(0).astype(int)
+        pivot_bd["UNIQ_TID"] = pivot_bd.index.map(uniq_tid_series).fillna(0).astype(int)
     else:
         pivot_bd["PREV"] = 0
 
@@ -733,10 +870,12 @@ def build_problem_breakdown_html(
     grand_w3 = int(pivot_bd["W3"].sum())
     grand_w4 = int(pivot_bd["W4"].sum())
     grand_total = int(pivot_bd["TOTAL"].sum())
+    # Total TID unik sesungguhnya di kategori ini (bukan penjumlahan baris agar anti double-count)
+    grand_uniq_tid = int(df_c[df_c["TID"] != ""]["TID"].nunique())
 
-    sla_th = "<th style='width: 10%;'>SLA</th>" if include_sla else ""
-    prev_th = f"<th style='width: 11%;'>{esc(prev_short)}</th>" if has_prev_detail else ""
-    prob_w = "23%" if (include_sla and has_prev_detail) else ("28%" if (include_sla or has_prev_detail) else "32%")
+    sla_th = "<th style='width: 9%;'>SLA</th>" if include_sla else ""
+    prev_th = f"<th style='width: 10%;'>{esc(prev_short)}</th>" if has_prev_detail else ""
+    prob_w = "19%" if (include_sla and has_prev_detail) else ("23%" if (include_sla or has_prev_detail) else "28%")
 
     header_html = (
         f"<tr>"
@@ -744,6 +883,7 @@ def build_problem_breakdown_html(
         f"{sla_th}{prev_th}"
         f"<th>W1</th><th>W2</th><th>W3</th><th>W4</th>"
         f"<th>Σ {esc(curr_short)}</th>"
+        f"<th title='Jumlah TID unik yang terkena tipe problem ini'>Unik TID</th>"
         f"<th title='Proporsi terhadap Σ {esc(curr_short)}'>% Share</th>"
         f"</tr>"
     )
@@ -754,7 +894,6 @@ def build_problem_breakdown_html(
         share_pct = f"{(row['TOTAL'] / grand_total) * 100:.1f}%" if grand_total > 0 and row["TOTAL"] > 0 else ""
 
         if include_sla:
-            # Aturan SLA OUT Flm: Hanya CO & CO DF = 30m, di luar itu semua = 2j
             if prob_key in OUT_FLM_30M_SET:
                 sla_val, sla_cls = "30m", "fast"
             else:
@@ -774,6 +913,7 @@ def build_problem_breakdown_html(
             f"<td>{fmt_vis(row['W3'], show_w3)}</td>"
             f"<td>{fmt_vis(row['W4'], show_w4)}</td>"
             f"<td style='font-weight: 700;'>{fmt_vis(row['TOTAL'], True)}</td>"
+            f"<td style='font-weight: 600; color: #475569;'>{fmt_vis(row['UNIQ_TID'], True)}</td>"
             f"<td style='color: #00529C; font-weight: 600;'>{share_pct}</td>"
             f"</tr>"
         )
@@ -791,15 +931,146 @@ def build_problem_breakdown_html(
         f"<td style='font-weight: 700;'>{fmt_vis(grand_w3, show_w3)}</td>"
         f"<td style='font-weight: 700;'>{fmt_vis(grand_w4, show_w4)}</td>"
         f"<td style='font-weight: 700; color: #003A70;'>{fmt_vis(grand_total, True)}</td>"
+        f"<td style='font-weight: 700; color: #003A70;' title='Total TID unik keseluruhan (1 TID bisa muncul di lebih dari 1 tipe problem)'>{fmt_vis(grand_uniq_tid, True)}</td>"
         f"<td style='font-weight: 700; color: #00529C;'>{tot_share}</td>"
         f"</tr>"
     )
 
-    badge_text = f"{len(ordered_keys)} Tipe • Σ {curr_short}: {grand_total}"
+    # ---- NESTED DRILL-DOWN SAMPAI LEVEL TID PER TIPE PROBLEM ----
+    df_meta_all = (
+        df_master_ref.drop_duplicates("TID", keep="last").set_index("TID")
+        if not df_master_ref.empty
+        else pd.DataFrame()
+    )
+    sort_wk_col = "TOTAL" if selected_week == "TOTAL" else selected_week
+
+    drill_blocks_html = ""
+    for prob_key in ordered_keys:
+        sub_total = int(pivot_bd.loc[prob_key, "TOTAL"])
+        if sub_total <= 0:
+            continue
+
+        label = PROBLEM_DISPLAY_MAP.get(prob_key, prob_key)
+        df_sub = df_c[(df_c["PROB_KEY"] == prob_key) & (df_c["TID"] != "")].copy()
+        if df_sub.empty:
+            continue
+
+        piv_tid = df_sub.pivot_table(
+            index="TID", columns="WEEK_CLN", values="VAL_METRIC", aggfunc="sum", fill_value=0
+        )
+        for w in ["W1", "W2", "W3", "W4"]:
+            if w not in piv_tid.columns:
+                piv_tid[w] = 0
+        piv_tid = piv_tid[["W1", "W2", "W3", "W4"]].astype(int)
+        piv_tid["TOTAL"] = piv_tid[active_weeks].sum(axis=1).astype(int)
+        piv_tid = piv_tid[piv_tid["TOTAL"] > 0]
+
+        sub_meta = df_sub.drop_duplicates("TID", keep="last").set_index("TID")
+        loc_src = df_meta_all["LOKASI"] if not df_meta_all.empty else sub_meta["LOKASI"]
+        br_src = df_meta_all["CABANG"] if not df_meta_all.empty else sub_meta["CABANG"]
+        piv_tid["Location"] = piv_tid.index.map(loc_src).fillna(piv_tid.index.map(sub_meta["LOKASI"])).fillna("-")
+        piv_tid["Branch"] = piv_tid.index.map(br_src).fillna(piv_tid.index.map(sub_meta["CABANG"])).fillna("-")
+
+        if include_night and "IS_NIGHT" in df_sub.columns:
+            night_by_tid = df_sub.groupby("TID")["IS_NIGHT"].sum().astype(int)
+            piv_tid["NIGHT"] = piv_tid.index.map(night_by_tid).fillna(0).astype(int)
+            total_night = int(df_sub["IS_NIGHT"].sum())
+            night_pct = (total_night / sub_total) * 100 if sub_total > 0 else 0.0
+        else:
+            piv_tid["NIGHT"] = 0
+            total_night = 0
+            night_pct = 0.0
+
+        sort_cols = ["TOTAL", sort_wk_col] if sort_wk_col != "TOTAL" else ["TOTAL"]
+        piv_tid = piv_tid.sort_values(by=sort_cols, ascending=[False] * len(sort_cols))
+
+        sub_uniq = len(piv_tid)
+        avg_hit = (sub_total / sub_uniq) if sub_uniq > 0 else 0.0
+
+        if include_sla:
+            if prob_key in OUT_FLM_30M_SET:
+                sla_pill_html = "<span class='sla-pill fast'>30m</span>"
+            else:
+                sla_pill_html = "<span class='sla-pill std'>2j</span>"
+        else:
+            sla_pill_html = ""
+
+        avg_cls = " warn" if avg_hit >= 3.0 else ""
+        chips_html = (
+            f"<span class='drill-chip'>{sub_total} hit</span>"
+            f"<span class='drill-chip'>{sub_uniq} TID</span>"
+            f"<span class='drill-chip{avg_cls}' title='Rata-rata hit per TID unik (indikator long-aging / repeat)'>Avg {avg_hit:.1f}x</span>"
+        )
+        if include_night:
+            chips_html += (
+                f"<span class='drill-chip night' title='{total_night} dari {sub_total} hit terjadi pukul 21:00-06:00 WIB'>"
+                f"Malam {night_pct:.0f}%</span>"
+            )
+
+        night_th = "<th style='width: 8%;' title='Hit pada jam 21:00-06:00 WIB'>Mlm</th>" if include_night else ""
+        tid_rows_html = ""
+        for idx_n, (tid_val, t_row) in enumerate(piv_tid.iterrows(), 1):
+            slm_tgl = dict_slm_tgl.get(tid_val, "-")
+            slm_act = dict_slm_act.get(tid_val, "Belum ada log visit terbaru")
+            row_tip = f"TID {tid_val} | {t_row['Location']} | SLM Visit: {slm_tgl} — {slm_act}"
+            night_td = (
+                f"<td style='color: #1E3A8A; font-weight: 600;'>{fmt_vis(t_row['NIGHT'], True)}</td>"
+                if include_night
+                else ""
+            )
+            tid_rows_html += (
+                f"<tr title='{esc(row_tip)}'>"
+                f"<td>{idx_n}</td>"
+                f"<td style='font-weight: 600; color: #00529C;'>{esc(tid_val)}</td>"
+                f"<td style='text-align: left; max-width: 125px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;'>{esc(t_row['Location'])}</td>"
+                f"<td style='text-align: left; white-space: nowrap;'>{esc(t_row['Branch'])}</td>"
+                f"<td>{fmt_vis(t_row['W1'], show_w1)}</td>"
+                f"<td>{fmt_vis(t_row['W2'], show_w2)}</td>"
+                f"<td>{fmt_vis(t_row['W3'], show_w3)}</td>"
+                f"<td>{fmt_vis(t_row['W4'], show_w4)}</td>"
+                f"<td style='font-weight: 700; color: #003A70;'>{fmt_vis(t_row['TOTAL'], True)}</td>"
+                f"{night_td}"
+                f"</tr>"
+            )
+
+        drill_blocks_html += (
+            f"<details class='prob-drill'>"
+            f"<summary title='Klik untuk buka/tutup daftar TID tipe {esc(label)}'>"
+            f"<span class='drill-left'>{sla_pill_html}<span>{esc(label)}</span></span>"
+            f"<span class='drill-right'>{chips_html}<span class='drill-chevron'>&#9662;</span></span>"
+            f"</summary>"
+            f"<div class='drill-table-wrap'>"
+            f"<table class='dash-table drill-table'>"
+            f"<tr>"
+            f"<th style='width: 5%;'>No</th>"
+            f"<th style='width: 11%;'>TID</th>"
+            f"<th style='text-align: left; width: 29%;'>Location</th>"
+            f"<th style='text-align: left; width: 15%;'>Branch</th>"
+            f"<th>W1</th><th>W2</th><th>W3</th><th>W4</th>"
+            f"<th>Σ {esc(curr_short)}</th>"
+            f"{night_th}"
+            f"</tr>"
+            f"{tid_rows_html}"
+            f"</table></div>"
+            f"</details>"
+        )
+
+    drill_section_html = ""
+    if drill_blocks_html:
+        hint_right = "Hover baris TID untuk lihat SLM Visit"
+        drill_section_html = (
+            f"<div class='drill-section-hdr'>"
+            f"<span>Bedah Detail per TID (Klik Tipe Problem)</span>"
+            f"<span style='font-weight: 500; text-transform: none; color: #64748B;'>{hint_right}</span>"
+            f"</div>"
+            f"{drill_blocks_html}"
+        )
+
+    badge_text = f"{len(ordered_keys)} Tipe • {grand_total} Hit • {grand_uniq_tid} TID"
 
     return (
         f"<details class='breakdown-acc'>"
-        f"<summary title='Klik untuk buka/tutup rincian jenis problem'>"
+        f"<summary title='Klik untuk buka/tutup rincian jenis problem & bedah TID'>"
         f"<span class='acc-title'>{esc(title_label)}</span>"
         f"<span class='acc-right'>"
         f"<span class='acc-badge'>{esc(badge_text)}</span>"
@@ -809,6 +1080,7 @@ def build_problem_breakdown_html(
         f"<div class='table-scroll' style='max-height: unset; overflow-x: auto; border: none; border-radius: 0; box-shadow: none; margin-bottom: 0;'>"
         f"<table class='dash-table'>{header_html}{rows_html}</table>"
         f"</div>"
+        f"{drill_section_html}"
         f"</details>"
     )
 
@@ -977,8 +1249,8 @@ def normalize_master_v2(df_raw):
     df = df_raw.copy()
     for col in [
         "TANGGAL", "PERIODE", "BULAN", "WEEK", "TID",
-        "LOKASI", "CABANG", "KATEGORI", "JUMLAH_COMPLAIN",
-        "STATUS PROJECT", "DETAIL_PROBLEM",
+        "LOKASI", "CABANG", "WAKTU INSERT", "KATEGORI",
+        "JUMLAH_COMPLAIN", "STATUS PROJECT", "DETAIL_PROBLEM",
     ]:
         if col not in df.columns:
             if col == "STATUS PROJECT" and "STATUS_PROJECT" in df.columns:
@@ -987,6 +1259,8 @@ def normalize_master_v2(df_raw):
                 df["JUMLAH_COMPLAIN"] = df["JUMLAH COMPLAIN"]
             elif col == "DETAIL_PROBLEM" and "DETAIL PROBLEM" in df.columns:
                 df["DETAIL_PROBLEM"] = df["DETAIL PROBLEM"]
+            elif col == "WAKTU INSERT" and "WAKTU_INSERT" in df.columns:
+                df["WAKTU INSERT"] = df["WAKTU_INSERT"]
             else:
                 df[col] = ""
 
@@ -999,6 +1273,12 @@ def normalize_master_v2(df_raw):
         df["STATUS PROJECT"].astype(str).str.strip().str.upper().str.replace(r"\s+", "", regex=True)
     )
     df["JUMLAH_COMPLAIN"] = pd.to_numeric(df["JUMLAH_COMPLAIN"], errors="coerce").fillna(0)
+
+    # Deteksi jam capture dari WAKTU INSERT (Jam Malam = 21:00 s/d 06:00 WIB)
+    insert_hours = df["WAKTU INSERT"].map(extract_hour_from_timestamp)
+    df["IS_NIGHT"] = insert_hours.apply(
+        lambda h: 1 if (pd.notna(h) and (int(h) >= 21 or int(h) <= 6)) else 0
+    ).astype(int)
 
     df["PERIODE_KEY"] = [
         extract_period_key(p, t, b)
@@ -1758,7 +2038,7 @@ elif menu_pilihan in kategori_valid:
         )
         st.markdown(html_t2, unsafe_allow_html=True)
 
-        # BLOK KE-3 KOLOM KIRI: Daily Follow-up (Elastic/Complain) ATAU Accordion Breakdown (OUT Flm/DF Repeat)
+        # BLOK KE-3 KOLOM KIRI: Daily Follow-up (Elastic/Complain) ATAU Accordion Breakdown + Bedah TID (OUT Flm/DF Repeat)
         if current_cat in ["ELASTIC", "COMPLAIN"]:
             st.markdown(f"<div class='section-title'>{menu_pilihan} Daily Follow-up</div>", unsafe_allow_html=True)
             html_t3_rows, table_structure = "", ""
@@ -1813,13 +2093,17 @@ elif menu_pilihan in kategori_valid:
                 cat_upper=current_cat,
                 df_curr_m=df_curr_m,
                 df_prev_m=df_prev_m,
+                df_master_ref=df_master,
                 active_weeks=active_weeks,
+                selected_week=selected_week,
                 show_w1=show_w1,
                 show_w2=show_w2,
                 show_w3=show_w3,
                 show_w4=show_w4,
                 curr_short=curr_meta["short"],
                 prev_short=prev_meta["short"],
+                dict_slm_tgl=dict_slm_tgl,
+                dict_slm_act=dict_slm_act,
             )
             st.markdown(html_breakdown, unsafe_allow_html=True)
 
