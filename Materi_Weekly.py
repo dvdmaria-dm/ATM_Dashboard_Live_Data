@@ -41,6 +41,27 @@ NOTES_CAT_KEY_MAP = {
     "OUT FLM": "outFlm",
 }
 
+# Konfigurasi urutan, label tampilan, dan SLA untuk Breakdown Problem Type
+OUT_FLM_CANONICAL_ORDER = ["CO DF", "CO", "DF", "OFF", "CARD READER"]
+DF_REPEAT_CANONICAL_ORDER = ["CO DF", "DF"]
+
+OUT_FLM_SLA_MAP = {
+    "CO DF": "30m",
+    "CO": "30m",
+    "DF": "2j",
+    "OFF": "2j",
+    "CARD READER": "2j",
+}
+
+PROBLEM_DISPLAY_MAP = {
+    "CO DF": "CO DF",
+    "CO": "CO",
+    "DF": "DF",
+    "OFF": "OFF",
+    "CARD READER": "Card Reader",
+    "LAINNYA": "Lainnya",
+}
+
 MONTH_NAMES = [
     "January", "February", "March", "April", "May", "June",
     "July", "August", "September", "October", "November", "December",
@@ -124,6 +145,18 @@ st.markdown("""
         .dash-table tr:last-child td { border-bottom: none; }
         .dash-table tr:nth-child(even) { background-color: #F8FAFC; }
         .dash-table tr:hover { background-color: #E2E8F0; }
+
+        .sla-pill {
+            display: inline-block;
+            padding: 1px 6px;
+            border-radius: 99px;
+            font-size: 9px;
+            font-weight: 700;
+            letter-spacing: 0.2px;
+        }
+        .sla-pill.fast { background-color: #FFF7ED; color: #C2410C; border: 1px solid #FDBA74; }
+        .sla-pill.std { background-color: #EFF6FF; color: #00529C; border: 1px solid #BFDBFE; }
+        .sla-pill.other { background-color: #F1F5F9; color: #64748B; border: 1px solid #CBD5E1; }
 
         .log-table {
             width: 100%; border-collapse: separate; border-spacing: 0;
@@ -437,6 +470,16 @@ def normalize_tid(val):
     return re.sub(r"\.0$", "", str(val).strip()).upper()
 
 
+def normalize_detail_problem(val):
+    s = clean_display_str(val)
+    if not s:
+        return ""
+    norm = re.sub(r"\s+", " ", s).upper()
+    if norm == "CARDREADER":
+        return "CARD READER"
+    return norm
+
+
 def normalize_week(val):
     s = re.sub(r"\s+", "", str(val or "").strip().upper())
     if s in ("W1", "WEEK1", "1"):
@@ -548,6 +591,151 @@ def format_short_sync_time(raw):
     if m_dmy:
         return f"{int(m_dmy.group(1)):02d}/{int(m_dmy.group(2)):02d} {int(m_dmy.group(4)):02d}:{m_dmy.group(5)}"
     return s
+
+
+def build_problem_breakdown_html(
+    cat_upper,
+    df_curr_m,
+    df_prev_m,
+    active_weeks,
+    show_w1,
+    show_w2,
+    show_w3,
+    show_w4,
+    curr_short,
+    prev_short,
+):
+    """Membangun tabel HTML Breakdown Problem Type untuk OUT Flm & DF Repeat dengan kolom Prev otomatis."""
+    include_sla = cat_upper == "OUT FLM"
+    canonical_order = OUT_FLM_CANONICAL_ORDER if include_sla else DF_REPEAT_CANONICAL_ORDER
+
+    has_curr_detail = (not df_curr_m.empty) and (df_curr_m["DETAIL_PROBLEM"] != "").any()
+    has_prev_detail = (not df_prev_m.empty) and (df_prev_m["DETAIL_PROBLEM"] != "").any()
+
+    if not has_curr_detail:
+        info_msg = (
+            "Belum ada data problem pada periode/minggu terpilih."
+            if df_curr_m.empty
+            else "Rincian Detail Problem tersedia mulai periode Desember 2026."
+        )
+        return (
+            f"<div class='table-scroll' style='max-height: unset; overflow: visible; box-shadow: none; border: none; margin-bottom: 12px;'>"
+            f"<table class='dash-table' style='border: 1px solid #E2E8F0; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);'>"
+            f"<tr><td style='padding: 10px; color: #64748B; font-style: italic;'>{esc(info_msg)}</td></tr>"
+            f"</table></div>"
+        )
+
+    df_c = df_curr_m.copy()
+    df_c["PROB_KEY"] = df_c["DETAIL_PROBLEM"].apply(lambda x: x if x != "" else "LAINNYA")
+
+    pivot_bd = df_c.pivot_table(
+        index="PROB_KEY", columns="WEEK_CLN", values="VAL_METRIC", aggfunc="sum", fill_value=0
+    )
+    for w in ["W1", "W2", "W3", "W4"]:
+        if w not in pivot_bd.columns:
+            pivot_bd[w] = 0
+    pivot_bd = pivot_bd[["W1", "W2", "W3", "W4"]].astype(int)
+    pivot_bd["TOTAL"] = pivot_bd[active_weeks].sum(axis=1).astype(int)
+
+    if has_prev_detail:
+        df_p = df_prev_m.copy()
+        df_p["PROB_KEY"] = df_p["DETAIL_PROBLEM"].apply(lambda x: x if x != "" else "LAINNYA")
+        prev_series = df_p.groupby("PROB_KEY")["VAL_METRIC"].sum().astype(int)
+        all_keys = pivot_bd.index.union(prev_series.index)
+        pivot_bd = pivot_bd.reindex(all_keys, fill_value=0)
+        pivot_bd["PREV"] = pivot_bd.index.map(prev_series).fillna(0).astype(int)
+    else:
+        pivot_bd["PREV"] = 0
+
+    # Filter baris yang bernilai > 0 pada periode aktif (atau prev jika kolom Prev tampil)
+    if has_prev_detail:
+        pivot_bd = pivot_bd[(pivot_bd["TOTAL"] > 0) | (pivot_bd["PREV"] > 0)]
+    else:
+        pivot_bd = pivot_bd[pivot_bd["TOTAL"] > 0]
+
+    # Urutan baris: standar operasional dulu -> tipe dinamis lain (sort desc) -> Lainnya di paling bawah
+    present_keys = list(pivot_bd.index)
+    ordered_keys = [k for k in canonical_order if k in present_keys]
+    extra_keys = [k for k in present_keys if k not in canonical_order and k != "LAINNYA"]
+    extra_keys.sort(key=lambda k: (-int(pivot_bd.loc[k, "TOTAL"]), k))
+    ordered_keys.extend(extra_keys)
+    if "LAINNYA" in present_keys:
+        ordered_keys.append("LAINNYA")
+
+    pivot_bd = pivot_bd.loc[ordered_keys]
+
+    grand_prev = int(pivot_bd["PREV"].sum())
+    grand_w1 = int(pivot_bd["W1"].sum())
+    grand_w2 = int(pivot_bd["W2"].sum())
+    grand_w3 = int(pivot_bd["W3"].sum())
+    grand_w4 = int(pivot_bd["W4"].sum())
+    grand_total = int(pivot_bd["TOTAL"].sum())
+
+    # Header dinamis (SLA khusus OUT Flm; Prev muncul otomatis bila bulan lalu sudah punya DETAIL_PROBLEM)
+    sla_th = "<th style='width: 10%;'>SLA</th>" if include_sla else ""
+    prev_th = f"<th style='width: 11%;'>{esc(prev_short)}</th>" if has_prev_detail else ""
+    prob_w = "23%" if (include_sla and has_prev_detail) else ("28%" if (include_sla or has_prev_detail) else "32%")
+
+    header_html = (
+        f"<tr>"
+        f"<th style='text-align: left; width: {prob_w};'>Problem Type</th>"
+        f"{sla_th}{prev_th}"
+        f"<th>W1</th><th>W2</th><th>W3</th><th>W4</th>"
+        f"<th>Σ {esc(curr_short)}</th>"
+        f"<th title='Proporsi terhadap Σ {esc(curr_short)}'>% Share</th>"
+        f"</tr>"
+    )
+
+    rows_html = ""
+    for prob_key, row in pivot_bd.iterrows():
+        label = PROBLEM_DISPLAY_MAP.get(prob_key, prob_key)
+        share_pct = f"{(row['TOTAL'] / grand_total) * 100:.1f}%" if grand_total > 0 and row["TOTAL"] > 0 else ""
+
+        if include_sla:
+            sla_val = OUT_FLM_SLA_MAP.get(prob_key, "-")
+            sla_cls = "fast" if sla_val == "30m" else ("std" if sla_val == "2j" else "other")
+            sla_td = f"<td><span class='sla-pill {sla_cls}'>{esc(sla_val)}</span></td>"
+        else:
+            sla_td = ""
+
+        prev_td = f"<td>{fmt_vis(row['PREV'], True)}</td>" if has_prev_detail else ""
+
+        rows_html += (
+            f"<tr>"
+            f"<td style='text-align: left; font-weight: 600;'>{esc(label)}</td>"
+            f"{sla_td}{prev_td}"
+            f"<td>{fmt_vis(row['W1'], show_w1)}</td>"
+            f"<td>{fmt_vis(row['W2'], show_w2)}</td>"
+            f"<td>{fmt_vis(row['W3'], show_w3)}</td>"
+            f"<td>{fmt_vis(row['W4'], show_w4)}</td>"
+            f"<td style='font-weight: 700;'>{fmt_vis(row['TOTAL'], True)}</td>"
+            f"<td style='color: #00529C; font-weight: 600;'>{share_pct}</td>"
+            f"</tr>"
+        )
+
+    tot_sla_td = "<td></td>" if include_sla else ""
+    tot_prev_td = f"<td style='font-weight: 700;'>{fmt_vis(grand_prev, True)}</td>" if has_prev_detail else ""
+    tot_share = "100%" if grand_total > 0 else ""
+
+    rows_html += (
+        f"<tr style='background-color: #F4F7FB; border-top: 1.5px solid #CBD5E1;'>"
+        f"<td style='text-align: left; font-weight: 700; color: #00529C;'>TOTAL</td>"
+        f"{tot_sla_td}{tot_prev_td}"
+        f"<td style='font-weight: 700;'>{fmt_vis(grand_w1, show_w1)}</td>"
+        f"<td style='font-weight: 700;'>{fmt_vis(grand_w2, show_w2)}</td>"
+        f"<td style='font-weight: 700;'>{fmt_vis(grand_w3, show_w3)}</td>"
+        f"<td style='font-weight: 700;'>{fmt_vis(grand_w4, show_w4)}</td>"
+        f"<td style='font-weight: 700; color: #003A70;'>{fmt_vis(grand_total, True)}</td>"
+        f"<td style='font-weight: 700; color: #00529C;'>{tot_share}</td>"
+        f"</tr>"
+    )
+
+    return (
+        f"<div class='table-scroll' style='max-height: unset; overflow: visible; box-shadow: none; border: none; margin-bottom: 12px;'>"
+        f"<table class='dash-table' style='border: 1px solid #E2E8F0; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);'>"
+        f"{header_html}{rows_html}"
+        f"</table></div>"
+    )
 
 
 def render_fullscreen_button():
@@ -714,13 +902,16 @@ def normalize_master_v2(df_raw):
     df = df_raw.copy()
     for col in [
         "TANGGAL", "PERIODE", "BULAN", "WEEK", "TID",
-        "LOKASI", "CABANG", "KATEGORI", "JUMLAH_COMPLAIN", "STATUS PROJECT",
+        "LOKASI", "CABANG", "KATEGORI", "JUMLAH_COMPLAIN",
+        "STATUS PROJECT", "DETAIL_PROBLEM",
     ]:
         if col not in df.columns:
             if col == "STATUS PROJECT" and "STATUS_PROJECT" in df.columns:
                 df["STATUS PROJECT"] = df["STATUS_PROJECT"]
             elif col == "JUMLAH_COMPLAIN" and "JUMLAH COMPLAIN" in df.columns:
                 df["JUMLAH_COMPLAIN"] = df["JUMLAH COMPLAIN"]
+            elif col == "DETAIL_PROBLEM" and "DETAIL PROBLEM" in df.columns:
+                df["DETAIL_PROBLEM"] = df["DETAIL PROBLEM"]
             else:
                 df[col] = ""
 
@@ -728,6 +919,7 @@ def normalize_master_v2(df_raw):
     df["KATEGORI"] = df["KATEGORI"].astype(str).str.strip().str.upper().str.replace(r"\s+", " ", regex=True)
     df["LOKASI"] = df["LOKASI"].map(clean_display_str)
     df["CABANG"] = df["CABANG"].map(clean_branch_name)
+    df["DETAIL_PROBLEM"] = df["DETAIL_PROBLEM"].map(normalize_detail_problem)
     df["STATUS_PROJECT_NORM"] = (
         df["STATUS PROJECT"].astype(str).str.strip().str.upper().str.replace(r"\s+", "", regex=True)
     )
@@ -1350,6 +1542,8 @@ elif menu_pilihan in kategori_valid:
     tier_prev = tier_w1 = tier_w2 = tier_w3 = tier_w4 = tier_total = {"1 kali": 0, "2-3 kali": 0, "> 3 kali": 0}
     df_top_tid = pd.DataFrame()
     df_top_branch = pd.DataFrame()
+    df_prev_m = pd.DataFrame()
+    df_curr_m = pd.DataFrame()
 
     if current_cat == "ELASTIC":
         df_followup_view = load_data_gspread(SUPPORT_SS_ID, "Summary_Monitoring_Cash", "U3:Y7")
@@ -1489,6 +1683,7 @@ elif menu_pilihan in kategori_valid:
         )
         st.markdown(html_t2, unsafe_allow_html=True)
 
+        # BLOK KE-3 KOLOM KIRI: Daily Follow-up (Elastic/Complain) ATAU Breakdown Problem Type (OUT Flm/DF Repeat)
         if current_cat in ["ELASTIC", "COMPLAIN"]:
             st.markdown(f"<div class='section-title'>{menu_pilihan} Daily Follow-up</div>", unsafe_allow_html=True)
             html_t3_rows, table_structure = "", ""
@@ -1536,6 +1731,25 @@ elif menu_pilihan in kategori_valid:
                 f"<table class='dash-table' style='border: 1px solid #E2E8F0; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);'>{table_structure}</table></div>",
                 unsafe_allow_html=True,
             )
+
+        elif current_cat in ["OUT FLM", "DF REPEAT"]:
+            st.markdown(
+                f"<div class='section-title'>{menu_pilihan} Breakdown by Problem Type</div>",
+                unsafe_allow_html=True,
+            )
+            html_breakdown = build_problem_breakdown_html(
+                cat_upper=current_cat,
+                df_curr_m=df_curr_m,
+                df_prev_m=df_prev_m,
+                active_weeks=active_weeks,
+                show_w1=show_w1,
+                show_w2=show_w2,
+                show_w3=show_w3,
+                show_w4=show_w4,
+                curr_short=curr_meta["short"],
+                prev_short=prev_meta["short"],
+            )
+            st.markdown(html_breakdown, unsafe_allow_html=True)
 
         # FORM CATATAN EVALUASI (BERSIH TANPA PLACEHOLDER & TEKS STATUS, IKON MINI RATA KANAN)
         existing_note = notes_map.get(
