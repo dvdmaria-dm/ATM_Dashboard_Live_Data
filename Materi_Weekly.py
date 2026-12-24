@@ -29,6 +29,8 @@ SLM_SS_ID = "1lJUV1Ghbe5Z2jCY0dJ9YCQ999pzoLO5STmrGhuuTtFY"
 BACKUP_FILE_V2 = "backup_AIMS_Master_V2.csv"
 MRI_STATUS_VALUE = "MRI2026"
 GARANSI_TARGET = "NON GARANSI - CRO"
+OUT_FLM_JENIS_TARGET = "TID NON ECP"
+OUT_FLM_ECH_TARGET = "ATM"
 
 CORE_CATEGORIES = ["ELASTIC", "COMPLAIN", "DF REPEAT", "OUT FLM"]
 MONITORED_SYNC_CATEGORIES = ["Elastic", "Complain", "DF Repeat", "OUT Flm"]
@@ -721,6 +723,12 @@ def normalize_tid(val):
     if val is None or (isinstance(val, float) and pd.isna(val)):
         return ""
     return re.sub(r"\.0$", "", str(val).strip()).upper()
+
+
+def normalize_upper_space(val):
+    if val is None or (isinstance(val, float) and pd.isna(val)):
+        return ""
+    return re.sub(r"\s+", " ", str(val).strip()).upper()
 
 
 def normalize_detail_problem(val):
@@ -1489,29 +1497,47 @@ def load_sync_log():
 
 
 @st.cache_data(ttl=900, show_spinner=False)
-def load_status_garansi_population():
-    """Hitung otomatis Total ATM & TID Count per cabang dari Status Garansi (Kolom F = Non Garansi - CRO)."""
+def load_status_garansi_populations():
+    """
+    Hitung otomatis 2 set populasi dari tab Status Garansi (1x tarikan):
+      - 'cro'     : Kolom F (Status Garansi) == 'NON GARANSI - CRO' -> untuk Elastic, Complain, DF Repeat
+      - 'out_flm' : Kolom B (Jenis) == 'TID NON ECP' AND Kolom J (ech) == 'ATM' -> khusus OUT Flm
+    """
+    empty_res = {"cro": (0, {}), "out_flm": (0, {})}
     df_g = load_data_gspread(MASTER_V2_SS_ID, "Status Garansi")
-    if df_g.empty:
-        return 0, {}
-
-    if "STATUS GARANSI" not in df_g.columns or "PENGELOLA_CPC" not in df_g.columns:
-        return 0, {}
+    if df_g.empty or "PENGELOLA_CPC" not in df_g.columns:
+        return empty_res
 
     df_g = df_g.copy()
-    df_g["STATUS_GARANSI_NORM"] = df_g["STATUS GARANSI"].astype(str).str.strip().str.upper()
-    df_cro = df_g[df_g["STATUS_GARANSI_NORM"] == GARANSI_TARGET].copy()
-    if df_cro.empty:
-        return 0, {}
+    df_g["CABANG_CLEAN"] = df_g["PENGELOLA_CPC"].map(clean_branch_name)
 
-    if "TID" in df_cro.columns:
-        df_cro = df_cro[df_cro["TID"] != ""].drop_duplicates(subset=["TID"], keep="first")
+    def summarize_subset(df_sub):
+        if df_sub.empty:
+            return 0, {}
+        if "TID" in df_sub.columns:
+            df_sub = df_sub[df_sub["TID"] != ""].drop_duplicates(subset=["TID"], keep="first")
+        tot = int(len(df_sub))
+        br_counts = df_sub[df_sub["CABANG_CLEAN"] != ""].groupby("CABANG_CLEAN").size().to_dict()
+        return tot, {k: int(v) for k, v in br_counts.items()}
 
-    df_cro["CABANG_CLEAN"] = df_cro["PENGELOLA_CPC"].map(clean_branch_name)
-    total_atm = int(len(df_cro))
-    branch_counts = df_cro[df_cro["CABANG_CLEAN"] != ""].groupby("CABANG_CLEAN").size().to_dict()
-    dict_kelolaan = {k: int(v) for k, v in branch_counts.items()}
-    return total_atm, dict_kelolaan
+    # 1. Populasi Non Garansi - CRO (Elastic, Complain, DF Repeat)
+    if "STATUS GARANSI" in df_g.columns:
+        status_norm = df_g["STATUS GARANSI"].map(normalize_upper_space)
+        cro_res = summarize_subset(df_g[status_norm == GARANSI_TARGET])
+    else:
+        cro_res = (0, {})
+
+    # 2. Populasi OUT Flm: Kolom B (Jenis) == TID NON ECP AND Kolom J (ech) == ATM (Garansi & Non Garansi)
+    if "JENIS" in df_g.columns and "ECH" in df_g.columns:
+        jenis_norm = df_g["JENIS"].map(normalize_upper_space)
+        ech_norm = df_g["ECH"].map(normalize_upper_space)
+        out_flm_res = summarize_subset(
+            df_g[(jenis_norm == OUT_FLM_JENIS_TARGET) & (ech_norm == OUT_FLM_ECH_TARGET)]
+        )
+    else:
+        out_flm_res = cro_res
+
+    return {"cro": cro_res, "out_flm": out_flm_res}
 
 
 @st.cache_data(ttl=900, show_spinner=False)
@@ -1982,12 +2008,20 @@ elif menu_pilihan == "⭐ MRI PROJECT":
 # ==========================================
 elif menu_pilihan in kategori_valid:
     dict_slm_tgl, dict_slm_act = load_slm_visit_log()
-    total_atm, dict_kelolaan = load_status_garansi_population()
+    pop_all = load_status_garansi_populations()
     notes_map = load_webapp_notes()
 
     current_cat = menu_pilihan.upper()
     notes_cat_key = NOTES_CAT_KEY_MAP[current_cat]
     sort_col = "TOTAL" if selected_week == "TOTAL" else selected_week
+
+    # Pilih populasi kelolaan apple-to-apple per kategori
+    if current_cat == "OUT FLM":
+        total_atm, dict_kelolaan = pop_all["out_flm"]
+        pop_scope_tip = "Populasi Kelolaan OUT Flm: TID NON ECP + ATM (Garansi & Non Garansi)"
+    else:
+        total_atm, dict_kelolaan = pop_all["cro"]
+        pop_scope_tip = "Populasi Kelolaan: Non Garansi - CRO"
 
     val_prev = val_w1 = val_w2 = val_w3 = val_w4 = val_total = 0
     tier_prev = tier_w1 = tier_w2 = tier_w3 = tier_w4 = tier_total = {"1 kali": 0, "2-3 kali": 0, "> 3 kali": 0}
@@ -2108,10 +2142,10 @@ elif menu_pilihan in kategori_valid:
         html_t1 = (
             f"<div class='table-scroll' style='max-height: unset; overflow: visible; box-shadow: none; border: none; margin-bottom: 12px;'>"
             f"<table class='dash-table' style='border: 1px solid #E2E8F0; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);'>"
-            f"<tr><th style='width: 14%;'>Total ATM</th><th style='width: 12%;'>{prev_meta['short']} (prev)</th>"
+            f"<tr><th style='width: 14%;' title='{esc(pop_scope_tip)}'>Total ATM</th><th style='width: 12%;'>{prev_meta['short']} (prev)</th>"
             f"<th style='width: 10%;'>W1</th><th style='width: 10%;'>W2</th><th style='width: 10%;'>W3</th><th style='width: 10%;'>W4</th>"
             f"<th style='width: 17%;'>Σ {curr_meta['short']}</th><th style='width: 17%;' title='Rata-rata mingguan bulan sebelumnya (Prev ÷ 4)'>Avg/Week</th></tr>"
-            f"<tr><td style='font-weight:700;'>{total_atm:,}</td><td>{fmt_vis(val_prev, True)}</td>"
+            f"<tr><td style='font-weight:700;' title='{esc(pop_scope_tip)}'>{total_atm:,}</td><td>{fmt_vis(val_prev, True)}</td>"
             f"<td>{val_w1_s}</td><td>{val_w2_s}</td><td>{val_w3_s}</td><td>{val_w4_s}</td>"
             f"<td style='font-weight:700;'>{fmt_vis(val_total, True)}</td><td style='font-weight:700;'>{fmt_vis(val_avg_prev, True)}</td></tr>"
             f"<tr style='background-color:#F4F7FB;'><td colspan='2' style='font-weight:700; color:#00529C;'>TARGET PENURUNAN 20%</td>"
@@ -2430,7 +2464,7 @@ elif menu_pilihan in kategori_valid:
             f"<div class='table-scroll' style='margin-top:-5px;'><table class='dash-table'>"
             f"<tr>"
             f"<th style='width:5%;'>No</th>"
-            f"<th style='width:10%;'>TID Count</th>"
+            f"<th style='width:10%;' title='{esc(pop_scope_tip)}'>TID Count</th>"
             f"<th style='text-align:left; width:21%;'>Branch_Name</th>"
             f"<th>{prev_meta['short']}</th><th>W1</th><th>W2</th><th>W3</th><th>W4</th>"
             f"<th>Σ {curr_meta['short']}</th>"
