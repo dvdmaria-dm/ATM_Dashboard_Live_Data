@@ -154,12 +154,8 @@ st.markdown("""
             font-size: 11px; font-weight: 700; color: #003A70;
             margin-bottom: 2px; margin-top: 2px;
         }
-        .note-meta {
-            font-size: 10px; color: #64748B; font-weight: 600;
-            padding-top: 6px;
-        }
 
-        /* Selectbox Bulan & Week lebih ramping dan sejajar */
+        /* Selectbox Bulan & Week ramping dan sejajar */
         div[data-baseweb="select"] > div {
             font-size: 12px !important; font-weight: 600 !important;
             padding-top: 2px !important; padding-bottom: 2px !important;
@@ -223,47 +219,62 @@ st.markdown("""
             border-left: 3px solid #F37021 !important;
             border-radius: 4px !important;
             padding: 6px !important;
+            background-color: #F8FAFC !important;
+        }
+        .stTextArea textarea:focus {
+            background-color: #FFFFFF !important;
         }
 
-        /* Form Catatan Evaluasi lebih compact */
+        /* Form Catatan Evaluasi rapi, rapat & bersih untuk presentasi klien */
         div[data-testid="stForm"] {
-            padding: 10px 14px 10px 14px !important;
+            padding: 10px 14px 8px 14px !important;
             border-radius: 8px !important;
             background-color: #FFFFFF !important;
             border: 1px solid #E2E8F0 !important;
         }
 
-        /* Tombol Save Notes: ramping, rata kanan, elegan */
-        div[data-testid="stFormSubmitButton"] {
+        /* Paksa wrapper tombol mini menempel presisi di pojok kanan bawah form */
+        div[data-testid="stForm"] div[data-testid="stElementContainer"]:has(div[data-testid="stFormSubmitButton"]),
+        div[data-testid="stForm"] div.element-container:has(div[data-testid="stFormSubmitButton"]) {
+            width: 100% !important;
             display: flex !important;
             justify-content: flex-end !important;
+            margin-top: -8px !important;
+            margin-bottom: 0px !important;
+        }
+        div[data-testid="stFormSubmitButton"] {
             width: 100% !important;
+            display: flex !important;
+            justify-content: flex-end !important;
         }
         div[data-testid="stFormSubmitButton"] button {
-            background-color: #00529C !important;
-            color: #FFFFFF !important;
-            border: none !important;
-            border-radius: 6px !important;
-            padding: 4px 16px !important;
-            min-height: 28px !important;
-            height: 28px !important;
-            width: auto !important;
-            line-height: 1 !important;
-            box-shadow: 0 1px 3px rgba(0, 58, 112, 0.22) !important;
+            background-color: transparent !important;
+            border: 1px solid transparent !important;
+            border-radius: 5px !important;
+            width: 26px !important;
+            min-width: 26px !important;
+            height: 26px !important;
+            min-height: 26px !important;
+            padding: 0px !important;
+            display: inline-flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            box-shadow: none !important;
+            opacity: 0.42 !important;
+            filter: grayscale(100%) !important;
             transition: all 0.18s ease !important;
         }
         div[data-testid="stFormSubmitButton"] button p {
-            font-size: 11px !important;
-            font-weight: 600 !important;
-            letter-spacing: 0.3px !important;
-            margin: 0px !important;
+            font-size: 13px !important;
             line-height: 1 !important;
+            margin: 0px !important;
         }
         div[data-testid="stFormSubmitButton"] button:hover {
-            background-color: #F37021 !important;
-            color: #FFFFFF !important;
-            box-shadow: 0 2px 6px rgba(243, 112, 33, 0.32) !important;
-            transform: translateY(-1px);
+            background-color: #EFF6FF !important;
+            border: 1px solid #BFDBFE !important;
+            opacity: 1 !important;
+            filter: none !important;
+            transform: scale(1.06);
         }
 
         .main-header {
@@ -1526,11 +1537,17 @@ elif menu_pilihan in kategori_valid:
                 unsafe_allow_html=True,
             )
 
-        # FORM CATATAN EVALUASI (2 KOTAK — SINKRON 100% DENGAN WebApp_Notes)
+        # FORM CATATAN EVALUASI (BERSIH TANPA PLACEHOLDER & TEKS STATUS, IKON MINI RATA KANAN)
         existing_note = notes_map.get(
             (selected_period, notes_cat_key.lower()),
             {"analisa": "", "solusi": "", "updated_at": ""},
         )
+        save_tooltip = (
+            f"Simpan ke WebApp_Notes (Terakhir: {existing_note['updated_at']})"
+            if existing_note["updated_at"]
+            else "Simpan ke WebApp_Notes"
+        )
+
         st.markdown(
             f"<div class='section-title'>Catatan Evaluasi — {menu_pilihan} ({curr_meta['label']})</div>",
             unsafe_allow_html=True,
@@ -1541,7 +1558,7 @@ elif menu_pilihan in kategori_valid:
                 "Analisa",
                 value=existing_note["analisa"],
                 key=f"ta_analisa_{selected_period}_{notes_cat_key}",
-                placeholder="Ketik analisa penyebab kenaikan TID > 3x di sini...",
+                placeholder="",
                 label_visibility="collapsed",
                 height=68,
             )
@@ -1550,31 +1567,23 @@ elif menu_pilihan in kategori_valid:
                 "Solusi",
                 value=existing_note["solusi"],
                 key=f"ta_solusi_{selected_period}_{notes_cat_key}",
-                placeholder="Ketik rencana aksi / eskalasi perbaikan di sini...",
+                placeholder="",
                 label_visibility="collapsed",
                 height=68,
             )
-            c_meta, c_btn = st.columns([3.2, 1])
-            with c_meta:
-                meta_txt = (
-                    f"Tersimpan (Sync Web App): {esc(existing_note['updated_at'])}"
-                    if existing_note["updated_at"]
-                    else "Belum ada catatan tersimpan untuk periode ini."
-                )
-                st.markdown(f"<div class='note-meta'>{meta_txt}</div>", unsafe_allow_html=True)
-            with c_btn:
-                submitted = st.form_submit_button("Save Notes")
+            submitted = st.form_submit_button("💾", help=save_tooltip)
 
             if submitted:
-                if input_analisa.strip() == "" and input_solusi.strip() == "":
-                    st.warning("Tahe! Jangan simpan catatan kosong dua-duanya, Bang!")
+                has_existing = bool(existing_note["analisa"].strip() or existing_note["solusi"].strip())
+                if input_analisa.strip() == "" and input_solusi.strip() == "" and not has_existing:
+                    st.toast("Catatan masih kosong.", icon="⚠️")
                 else:
                     try:
                         saved_ts = save_webapp_note(selected_period, notes_cat_key, input_analisa, input_solusi)
-                        st.success(f"Tersimpan ke WebApp_Notes ({saved_ts})")
+                        st.toast(f"Catatan tersimpan ({saved_ts})", icon="✅")
                         st.rerun()
                     except Exception as e:
-                        st.error(f"Gagal simpan ke WebApp_Notes (pastikan Service Account punya akses Editor): {e}")
+                        st.error(f"Gagal simpan ke WebApp_Notes: {e}")
 
     with col_spacer:
         st.empty()
