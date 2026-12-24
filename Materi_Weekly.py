@@ -834,20 +834,20 @@ def build_problem_breakdown_html(
     pivot_bd = pivot_bd[["W1", "W2", "W3", "W4"]].astype(int)
     pivot_bd["TOTAL"] = pivot_bd[active_weeks].sum(axis=1).astype(int)
 
-    # Hitung Unique TID per Problem Type (pada periode & minggu aktif)
-    uniq_tid_series = df_c[df_c["TID"] != ""].groupby("PROB_KEY")["TID"].nunique().astype(int)
-    pivot_bd["UNIQ_TID"] = pivot_bd.index.map(uniq_tid_series).fillna(0).astype(int)
+    # Hitung Unique TID per Problem Type (dictionary lookup aman di semua versi Pandas)
+    uniq_tid_map = df_c[df_c["TID"] != ""].groupby("PROB_KEY")["TID"].nunique().astype(int).to_dict()
 
     if has_prev_detail:
         df_p = df_prev_m.copy()
         df_p["PROB_KEY"] = df_p["DETAIL_PROBLEM"].apply(lambda x: x if x != "" else "LAINNYA")
-        prev_series = df_p.groupby("PROB_KEY")["VAL_METRIC"].sum().astype(int)
-        all_keys = pivot_bd.index.union(prev_series.index)
+        prev_map = df_p.groupby("PROB_KEY")["VAL_METRIC"].sum().astype(int).to_dict()
+        all_keys = pivot_bd.index.union(pd.Index(list(prev_map.keys())))
         pivot_bd = pivot_bd.reindex(all_keys, fill_value=0)
-        pivot_bd["PREV"] = pivot_bd.index.map(prev_series).fillna(0).astype(int)
-        pivot_bd["UNIQ_TID"] = pivot_bd.index.map(uniq_tid_series).fillna(0).astype(int)
+        pivot_bd["PREV"] = [int(prev_map.get(k, 0)) for k in pivot_bd.index]
     else:
         pivot_bd["PREV"] = 0
+
+    pivot_bd["UNIQ_TID"] = [int(uniq_tid_map.get(k, 0)) for k in pivot_bd.index]
 
     if has_prev_detail:
         pivot_bd = pivot_bd[(pivot_bd["TOTAL"] > 0) | (pivot_bd["PREV"] > 0)]
@@ -870,7 +870,6 @@ def build_problem_breakdown_html(
     grand_w3 = int(pivot_bd["W3"].sum())
     grand_w4 = int(pivot_bd["W4"].sum())
     grand_total = int(pivot_bd["TOTAL"].sum())
-    # Total TID unik sesungguhnya di kategori ini (bukan penjumlahan baris agar anti double-count)
     grand_uniq_tid = int(df_c[df_c["TID"] != ""]["TID"].nunique())
 
     sla_th = "<th style='width: 9%;'>SLA</th>" if include_sla else ""
@@ -937,11 +936,14 @@ def build_problem_breakdown_html(
     )
 
     # ---- NESTED DRILL-DOWN SAMPAI LEVEL TID PER TIPE PROBLEM ----
-    df_meta_all = (
-        df_master_ref.drop_duplicates("TID", keep="last").set_index("TID")
-        if not df_master_ref.empty
-        else pd.DataFrame()
-    )
+    if not df_master_ref.empty:
+        df_meta_all = df_master_ref[df_master_ref["TID"] != ""].drop_duplicates("TID", keep="last").set_index("TID")
+        loc_master_dict = df_meta_all["LOKASI"].to_dict() if "LOKASI" in df_meta_all.columns else {}
+        br_master_dict = df_meta_all["CABANG"].to_dict() if "CABANG" in df_meta_all.columns else {}
+    else:
+        loc_master_dict = {}
+        br_master_dict = {}
+
     sort_wk_col = "TOTAL" if selected_week == "TOTAL" else selected_week
 
     drill_blocks_html = ""
@@ -964,16 +966,25 @@ def build_problem_breakdown_html(
         piv_tid = piv_tid[["W1", "W2", "W3", "W4"]].astype(int)
         piv_tid["TOTAL"] = piv_tid[active_weeks].sum(axis=1).astype(int)
         piv_tid = piv_tid[piv_tid["TOTAL"] > 0]
+        if piv_tid.empty:
+            continue
 
         sub_meta = df_sub.drop_duplicates("TID", keep="last").set_index("TID")
-        loc_src = df_meta_all["LOKASI"] if not df_meta_all.empty else sub_meta["LOKASI"]
-        br_src = df_meta_all["CABANG"] if not df_meta_all.empty else sub_meta["CABANG"]
-        piv_tid["Location"] = piv_tid.index.map(loc_src).fillna(piv_tid.index.map(sub_meta["LOKASI"])).fillna("-")
-        piv_tid["Branch"] = piv_tid.index.map(br_src).fillna(piv_tid.index.map(sub_meta["CABANG"])).fillna("-")
+        loc_sub_dict = sub_meta["LOKASI"].to_dict() if "LOKASI" in sub_meta.columns else {}
+        br_sub_dict = sub_meta["CABANG"].to_dict() if "CABANG" in sub_meta.columns else {}
+
+        piv_tid["Location"] = [
+            (loc_master_dict.get(t) or loc_sub_dict.get(t) or "-")
+            for t in piv_tid.index
+        ]
+        piv_tid["Branch"] = [
+            (br_master_dict.get(t) or br_sub_dict.get(t) or "-")
+            for t in piv_tid.index
+        ]
 
         if include_night and "IS_NIGHT" in df_sub.columns:
-            night_by_tid = df_sub.groupby("TID")["IS_NIGHT"].sum().astype(int)
-            piv_tid["NIGHT"] = piv_tid.index.map(night_by_tid).fillna(0).astype(int)
+            night_map = df_sub.groupby("TID")["IS_NIGHT"].sum().astype(int).to_dict()
+            piv_tid["NIGHT"] = [int(night_map.get(t, 0)) for t in piv_tid.index]
             total_night = int(df_sub["IS_NIGHT"].sum())
             night_pct = (total_night / sub_total) * 100 if sub_total > 0 else 0.0
         else:
@@ -1275,10 +1286,10 @@ def normalize_master_v2(df_raw):
     df["JUMLAH_COMPLAIN"] = pd.to_numeric(df["JUMLAH_COMPLAIN"], errors="coerce").fillna(0)
 
     # Deteksi jam capture dari WAKTU INSERT (Jam Malam = 21:00 s/d 06:00 WIB)
-    insert_hours = df["WAKTU INSERT"].map(extract_hour_from_timestamp)
-    df["IS_NIGHT"] = insert_hours.apply(
-        lambda h: 1 if (pd.notna(h) and (int(h) >= 21 or int(h) <= 6)) else 0
-    ).astype(int)
+    df["IS_NIGHT"] = [
+        1 if (h is not None and (h >= 21 or h <= 6)) else 0
+        for h in (extract_hour_from_timestamp(v) for v in df["WAKTU INSERT"])
+    ]
 
     df["PERIODE_KEY"] = [
         extract_period_key(p, t, b)
@@ -1774,11 +1785,14 @@ elif menu_pilihan == "⭐ MRI PROJECT":
                 pivot_t = pivot_t[["W1", "W2", "W3", "W4"]]
                 pivot_t["TOTAL"] = pivot_t[active_weeks].sum(axis=1)
 
-                prev_counts_tid = df_prev_m.groupby("TID")["VAL_METRIC"].sum()
-                df_info = df_curr_active.drop_duplicates("TID", keep="last").set_index("TID")
-                pivot_t["Location"] = pivot_t.index.map(df_info["LOKASI"]).fillna("-")
-                pivot_t["Branch"] = pivot_t.index.map(df_info["CABANG"]).fillna("-")
-                pivot_t["PREV"] = pivot_t.index.map(prev_counts_tid).fillna(0).astype(int)
+                prev_counts_map = df_prev_m.groupby("TID")["VAL_METRIC"].sum().to_dict()
+                df_info = df_curr_active[df_curr_active["TID"] != ""].drop_duplicates("TID", keep="last").set_index("TID")
+                loc_info_map = df_info["LOKASI"].to_dict() if "LOKASI" in df_info.columns else {}
+                br_info_map = df_info["CABANG"].to_dict() if "CABANG" in df_info.columns else {}
+
+                pivot_t["Location"] = [(loc_info_map.get(t) or "-") for t in pivot_t.index]
+                pivot_t["Branch"] = [(br_info_map.get(t) or "-") for t in pivot_t.index]
+                pivot_t["PREV"] = [int(prev_counts_map.get(t, 0)) for t in pivot_t.index]
 
                 sort_col = "TOTAL" if selected_week == "TOTAL" else selected_week
                 pivot_t = pivot_t[pivot_t[sort_col] > 0]
@@ -1914,8 +1928,8 @@ elif menu_pilihan in kategori_valid:
 
         df_prev_m = df_cat[(df_cat["PERIODE_KEY"] == prev_period) & (df_cat["WEEK_CLN"].isin(["W1", "W2", "W3", "W4"]))]
         val_prev = int(df_prev_m["VAL_METRIC"].sum())
-        prev_counts_tid = df_prev_m.groupby("TID")["VAL_METRIC"].sum()
-        prev_counts_branch = df_prev_m.groupby("CABANG")["VAL_METRIC"].sum()
+        prev_counts_tid_map = df_prev_m.groupby("TID")["VAL_METRIC"].sum().to_dict()
+        prev_counts_branch_map = df_prev_m.groupby("CABANG")["VAL_METRIC"].sum().to_dict()
 
         df_curr_all = df_cat[df_cat["PERIODE_KEY"] == selected_period]
         df_curr_m = df_curr_all[df_curr_all["WEEK_CLN"].isin(active_weeks)]
@@ -1956,11 +1970,14 @@ elif menu_pilihan in kategori_valid:
             pivot_tid = pivot_tid[["W1", "W2", "W3", "W4"]]
             pivot_tid["TOTAL"] = pivot_tid[active_weeks].sum(axis=1)
 
-            df_latest_meta = df_master.drop_duplicates("TID", keep="last").set_index("TID")
+            df_latest_meta = df_master[df_master["TID"] != ""].drop_duplicates("TID", keep="last").set_index("TID")
+            loc_latest_map = df_latest_meta["LOKASI"].to_dict() if "LOKASI" in df_latest_meta.columns else {}
+            br_latest_map = df_latest_meta["CABANG"].to_dict() if "CABANG" in df_latest_meta.columns else {}
+
             df_top_tid = pivot_tid.copy()
-            df_top_tid["PREV"] = df_top_tid.index.map(prev_counts_tid).fillna(0).astype(int)
-            df_top_tid["Location"] = df_top_tid.index.map(df_latest_meta["LOKASI"]).fillna("-")
-            df_top_tid["Branch"] = df_top_tid.index.map(df_latest_meta["CABANG"]).fillna("-")
+            df_top_tid["PREV"] = [int(prev_counts_tid_map.get(t, 0)) for t in df_top_tid.index]
+            df_top_tid["Location"] = [(loc_latest_map.get(t) or "-") for t in df_top_tid.index]
+            df_top_tid["Branch"] = [(br_latest_map.get(t) or "-") for t in df_top_tid.index]
             df_top_tid = df_top_tid[df_top_tid[sort_col] > 0]
             df_top_tid = df_top_tid.sort_values(
                 by=[sort_col, "TOTAL", "PREV"], ascending=[False, False, False]
@@ -1974,7 +1991,7 @@ elif menu_pilihan in kategori_valid:
                     pivot_branch[w] = 0
             pivot_branch = pivot_branch[["W1", "W2", "W3", "W4"]]
             pivot_branch["TOTAL"] = pivot_branch[active_weeks].sum(axis=1)
-            pivot_branch["PREV"] = pivot_branch.index.map(prev_counts_branch).fillna(0).astype(int)
+            pivot_branch["PREV"] = [int(prev_counts_branch_map.get(b, 0)) for b in pivot_branch.index]
             df_top_branch = pivot_branch[pivot_branch[sort_col] > 0]
             df_top_branch = df_top_branch.sort_values(
                 by=[sort_col, "TOTAL", "PREV"], ascending=[False, False, False]
