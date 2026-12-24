@@ -8,6 +8,7 @@ import gspread
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
+import streamlit.components.v1 as components
 from google.oauth2.service_account import Credentials
 
 # ==========================================
@@ -151,17 +152,40 @@ st.markdown("""
         }
         .note-label {
             font-size: 11px; font-weight: 700; color: #003A70;
-            margin-bottom: 2px; margin-top: 4px;
+            margin-bottom: 2px; margin-top: 2px;
         }
         .note-meta {
-            font-size: 10px; color: #64748B; font-weight: 600; margin-top: 2px;
+            font-size: 10px; color: #64748B; font-weight: 600;
+            padding-top: 6px;
         }
 
+        /* Selectbox Bulan & Week lebih ramping dan sejajar */
         div[data-baseweb="select"] > div {
-            font-size: 13px !important; font-weight: 600 !important; padding-top: 4px !important;
-            padding-bottom: 4px !important; min-height: 32px !important; border-radius: 6px !important; color: #00529C !important;
+            font-size: 12px !important; font-weight: 600 !important;
+            padding-top: 2px !important; padding-bottom: 2px !important;
+            min-height: 38px !important; height: 38px !important;
+            border-radius: 6px !important; color: #00529C !important;
+            border-color: #CBD5E1 !important;
         }
 
+        /* Tombol Refresh atas sejajar 38px dengan dropdown & fullscreen */
+        div[data-testid="stButton"] button {
+            min-height: 38px !important; height: 38px !important;
+            padding: 0px 8px !important;
+            border-radius: 6px !important;
+            border: 1px solid #CBD5E1 !important;
+            background-color: #FFFFFF !important;
+            color: #00529C !important;
+            font-weight: 700 !important;
+            transition: all 0.15s ease !important;
+        }
+        div[data-testid="stButton"] button:hover {
+            background-color: #00529C !important;
+            color: #FFFFFF !important;
+            border-color: #00529C !important;
+        }
+
+        /* Radio Navigation Tabs */
         div[data-testid="stRadio"] > div[role="radiogroup"],
         div.row-widget.stRadio > div[role="radiogroup"] {
             display: flex !important; flex-direction: row !important; gap: 4px !important;
@@ -172,7 +196,7 @@ st.markdown("""
 
         div[data-testid="stRadio"] > div[role="radiogroup"] label,
         div.row-widget.stRadio > div[role="radiogroup"] label {
-            background-color: #F1F5F9 !important; padding: 10px 22px !important; border-radius: 8px 8px 0px 0px !important;
+            background-color: #F1F5F9 !important; padding: 9px 18px !important; border-radius: 8px 8px 0px 0px !important;
             cursor: pointer !important; border: none !important; border-bottom: 4px solid transparent !important;
             transition: all 0.2s ease-in-out !important; margin-bottom: 0px !important; box-shadow: none !important;
         }
@@ -201,22 +225,53 @@ st.markdown("""
             padding: 6px !important;
         }
 
+        /* Form Catatan Evaluasi lebih compact */
+        div[data-testid="stForm"] {
+            padding: 10px 14px 10px 14px !important;
+            border-radius: 8px !important;
+            background-color: #FFFFFF !important;
+            border: 1px solid #E2E8F0 !important;
+        }
+
+        /* Tombol Save Notes: ramping, rata kanan, elegan */
+        div[data-testid="stFormSubmitButton"] {
+            display: flex !important;
+            justify-content: flex-end !important;
+            width: 100% !important;
+        }
+        div[data-testid="stFormSubmitButton"] button {
+            background-color: #00529C !important;
+            color: #FFFFFF !important;
+            border: none !important;
+            border-radius: 6px !important;
+            padding: 4px 16px !important;
+            min-height: 28px !important;
+            height: 28px !important;
+            width: auto !important;
+            line-height: 1 !important;
+            box-shadow: 0 1px 3px rgba(0, 58, 112, 0.22) !important;
+            transition: all 0.18s ease !important;
+        }
+        div[data-testid="stFormSubmitButton"] button p {
+            font-size: 11px !important;
+            font-weight: 600 !important;
+            letter-spacing: 0.3px !important;
+            margin: 0px !important;
+            line-height: 1 !important;
+        }
+        div[data-testid="stFormSubmitButton"] button:hover {
+            background-color: #F37021 !important;
+            color: #FFFFFF !important;
+            box-shadow: 0 2px 6px rgba(243, 112, 33, 0.32) !important;
+            transform: translateY(-1px);
+        }
+
         .main-header {
             background: linear-gradient(90deg, #00529C 0%, #003A70 100%);
             padding: 8px 15px; border-radius: 6px;
             box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
             display: flex; align-items: center; justify-content: space-between;
             margin-bottom: 10px; margin-top: -10px;
-        }
-
-        div[data-testid="stFormSubmitButton"] button {
-            background-color: #00529C !important; color: #FFFFFF !important; font-weight: 700 !important;
-            border: none !important; border-radius: 6px !important;
-            padding: 4px 14px !important; font-size: 11px !important;
-            transition: background-color 0.2s ease;
-        }
-        div[data-testid="stFormSubmitButton"] button:hover {
-            background-color: #F37021 !important; color: #FFFFFF !important;
         }
 
         /* Ticker Natural 120s */
@@ -484,6 +539,125 @@ def format_short_sync_time(raw):
     return s
 
 
+def render_fullscreen_button():
+    """Tombol toggle Fullscreen elegan sejajar dengan dropdown Bulan & Week."""
+    components.html(
+        """
+        <!DOCTYPE html>
+        <html>
+        <head>
+          <style>
+            * { box-sizing: border-box; margin: 0; padding: 0; }
+            html, body {
+              background: transparent;
+              overflow: hidden;
+              font-family: 'Inter', 'Segoe UI', sans-serif;
+            }
+            .fs-btn {
+              width: 100%;
+              height: 38px;
+              background-color: #FFFFFF;
+              color: #00529C;
+              border: 1px solid #CBD5E1;
+              border-radius: 6px;
+              font-size: 11.5px;
+              font-weight: 700;
+              cursor: pointer;
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              gap: 5px;
+              transition: all 0.15s ease;
+              white-space: nowrap;
+              padding: 0 8px;
+            }
+            .fs-btn:hover {
+              background-color: #00529C;
+              color: #FFFFFF;
+              border-color: #00529C;
+            }
+            .fs-btn.active {
+              background-color: #F37021;
+              color: #FFFFFF;
+              border-color: #F37021;
+            }
+          </style>
+        </head>
+        <body>
+          <button class="fs-btn" id="fsBtn" onclick="toggleFS()" title="Mode Layar Penuh (Fullscreen)">
+            <span id="fsIcon">&#x26F6;</span>
+            <span id="fsLabel">Fullscreen</span>
+          </button>
+          <script>
+            function getTargetDoc() {
+              try {
+                if (window.parent && window.parent.document && window.parent.document.documentElement) {
+                  return window.parent.document;
+                }
+              } catch (e) {}
+              return document;
+            }
+
+            function updateBtn() {
+              var doc = getTargetDoc();
+              var isFS = !!(doc.fullscreenElement || doc.webkitFullscreenElement);
+              var btn = document.getElementById('fsBtn');
+              var lbl = document.getElementById('fsLabel');
+              var ico = document.getElementById('fsIcon');
+              if (isFS) {
+                btn.classList.add('active');
+                lbl.textContent = 'Exit';
+                ico.innerHTML = '&#x2715;';
+              } else {
+                btn.classList.remove('active');
+                lbl.textContent = 'Fullscreen';
+                ico.innerHTML = '&#x26F6;';
+              }
+            }
+
+            function toggleFS() {
+              var doc = getTargetDoc();
+              var elem = doc.documentElement;
+              try {
+                if (!doc.fullscreenElement && !doc.webkitFullscreenElement) {
+                  if (elem.requestFullscreen) {
+                    var p = elem.requestFullscreen();
+                    if (p && p.catch) {
+                      p.catch(function() {
+                        alert('Browser membatasi Fullscreen otomatis di dalam iframe. Tekan tombol F11 di keyboard untuk layar penuh.');
+                      });
+                    }
+                  } else if (elem.webkitRequestFullscreen) {
+                    elem.webkitRequestFullscreen();
+                  } else {
+                    alert('Tekan tombol F11 di keyboard untuk masuk mode layar penuh.');
+                  }
+                } else {
+                  if (doc.exitFullscreen) {
+                    doc.exitFullscreen();
+                  } else if (doc.webkitExitFullscreen) {
+                    doc.webkitExitFullscreen();
+                  }
+                }
+              } catch (err) {
+                alert('Browser membatasi Fullscreen otomatis. Tekan tombol F11 di keyboard untuk layar penuh.');
+              }
+            }
+
+            try {
+              var d = getTargetDoc();
+              d.addEventListener('fullscreenchange', updateBtn);
+              d.addEventListener('webkitfullscreenchange', updateBtn);
+            } catch (e) {}
+            updateBtn();
+          </script>
+        </body>
+        </html>
+        """,
+        height=40,
+    )
+
+
 # ==========================================
 # 4. DATA LOADERS (TRIPLE-SPREADSHEET V2)
 # ==========================================
@@ -563,7 +737,6 @@ def normalize_master_v2(df_raw):
         weeks_clean.append(wk)
     df["WEEK_CLN"] = weeks_clean
 
-    # Fokus 4 kategori utama sesuai keputusan arsitektur
     df = df[df["KATEGORI"].isin(CORE_CATEGORIES)].copy()
     df = df[df["PERIODE_KEY"] != ""].copy()
     return df
@@ -839,7 +1012,7 @@ for msg in master_warnings:
     st.warning(msg)
 
 # ==========================================
-# 6. NAVIGASI & FILTER PERIODE DINAMIS (YYYY-MM)
+# 6. NAVIGASI, FILTER PERIODE RAMPING & FULLSCREEN
 # ==========================================
 available_periods = (
     sorted(df_master["PERIODE_KEY"].dropna().unique().tolist(), reverse=True)
@@ -848,7 +1021,7 @@ available_periods = (
 )
 period_label_map = {pk: parse_period_meta(pk)["label"] for pk in available_periods}
 
-col_nav, col_space_top, col_filter1, col_filter2, col_refresh = st.columns([6.1, 0.2, 1.7, 1.3, 0.7])
+col_nav, col_space_top, col_filter1, col_filter2, col_refresh, col_fs = st.columns([6.4, 0.2, 1.35, 0.75, 0.45, 0.85])
 
 with col_nav:
     menu_list = ["Home", "⭐ MRI PROJECT", "Elastic", "Complain", "DF Repeat", "OUT Flm", "Logistic"]
@@ -892,6 +1065,9 @@ with col_refresh:
         st.cache_data.clear()
         st.rerun()
 
+with col_fs:
+    render_fullscreen_button()
+
 if selected_week == "TOTAL":
     active_weeks = ["W1", "W2", "W3", "W4"]
 else:
@@ -903,7 +1079,7 @@ show_w2 = "W2" in active_weeks
 show_w3 = "W3" in active_weeks
 show_w4 = "W4" in active_weeks
 
-st.markdown("<hr style='margin-top: 10px; margin-bottom: 12px; border: 0; height: 0px;'>", unsafe_allow_html=True)
+st.markdown("<hr style='margin-top: 6px; margin-bottom: 10px; border: 0; height: 0px;'>", unsafe_allow_html=True)
 
 kategori_valid = ["Elastic", "Complain", "DF Repeat", "OUT Flm"]
 
@@ -1102,7 +1278,6 @@ elif menu_pilihan == "⭐ MRI PROJECT":
                     unsafe_allow_html=True,
                 )
 
-                # Kolom SLM dibuang sesuai keputusan arsitektur
                 st.markdown(f"<div class='section-title'>Top {title_label} Problem Terminal IDs</div>", unsafe_allow_html=True)
                 df_top = mri_data["top_tid"]
                 if not df_top.empty:
@@ -1221,7 +1396,6 @@ elif menu_pilihan in kategori_valid:
             pivot_tid = pivot_tid[["W1", "W2", "W3", "W4"]]
             pivot_tid["TOTAL"] = pivot_tid[active_weeks].sum(axis=1)
 
-            # keep='last' agar selalu mengambil Lokasi & Cabang mutakhir
             df_latest_meta = df_master.drop_duplicates("TID", keep="last").set_index("TID")
             df_top_tid = pivot_tid.copy()
             df_top_tid["PREV"] = df_top_tid.index.map(prev_counts_tid).fillna(0).astype(int)
@@ -1369,7 +1543,7 @@ elif menu_pilihan in kategori_valid:
                 key=f"ta_analisa_{selected_period}_{notes_cat_key}",
                 placeholder="Ketik analisa penyebab kenaikan TID > 3x di sini...",
                 label_visibility="collapsed",
-                height=78,
+                height=68,
             )
             st.markdown("<div class='note-label'>Solusi Perbaikan :</div>", unsafe_allow_html=True)
             input_solusi = st.text_area(
@@ -1378,9 +1552,9 @@ elif menu_pilihan in kategori_valid:
                 key=f"ta_solusi_{selected_period}_{notes_cat_key}",
                 placeholder="Ketik rencana aksi / eskalasi perbaikan di sini...",
                 label_visibility="collapsed",
-                height=78,
+                height=68,
             )
-            c_meta, c_btn = st.columns([3, 1])
+            c_meta, c_btn = st.columns([3.2, 1])
             with c_meta:
                 meta_txt = (
                     f"Tersimpan (Sync Web App): {esc(existing_note['updated_at'])}"
@@ -1389,7 +1563,7 @@ elif menu_pilihan in kategori_valid:
                 )
                 st.markdown(f"<div class='note-meta'>{meta_txt}</div>", unsafe_allow_html=True)
             with c_btn:
-                submitted = st.form_submit_button("Save Notes", use_container_width=True)
+                submitted = st.form_submit_button("Save Notes")
 
             if submitted:
                 if input_analisa.strip() == "" and input_solusi.strip() == "":
