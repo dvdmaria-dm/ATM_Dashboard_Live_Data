@@ -153,6 +153,20 @@ st.markdown("""
         .sla-pill.fast { background-color: #FFF7ED; color: #C2410C; border: 1px solid #FDBA74; }
         .sla-pill.std { background-color: #EFF6FF; color: #00529C; border: 1px solid #BFDBFE; }
 
+        /* Badge Rasio Cabang (vs Rata-rata Nasional) */
+        .ratio-badge {
+            display: inline-block;
+            padding: 1px 6px;
+            border-radius: 4px;
+            font-size: 10px;
+            font-weight: 700;
+            font-variant-numeric: tabular-nums;
+        }
+        .ratio-badge.high { background-color: #FEE2E2; color: #B91C1C; }
+        .ratio-badge.mid { background-color: #FEF3C7; color: #B45309; }
+        .ratio-badge.low { background-color: #DCFCE7; color: #15803D; }
+        .ratio-badge.na { background-color: transparent; color: #94A3B8; font-weight: 500; }
+
         /* Accordion Utama Breakdown by Problem Type (Instant Toggle, Zero Reload) */
         details.breakdown-acc {
             margin-bottom: 12px;
@@ -385,7 +399,7 @@ st.markdown("""
             border-color: #00529C !important;
         }
 
-        /* Radio Navigation Tabs */
+        /* Radio Navigation Tabs (Navigasi Utama & Sub-Tab Logistic) */
         div[data-testid="stRadio"] > div[role="radiogroup"],
         div.row-widget.stRadio > div[role="radiogroup"] {
             display: flex !important; flex-direction: row !important; gap: 4px !important;
@@ -417,6 +431,59 @@ st.markdown("""
         }
         div[data-testid="stRadio"] > div[role="radiogroup"] label:has(input:checked) p,
         div[data-testid="stRadio"] > div[role="radiogroup"] label[data-checked="true"] p { color: #FFFFFF !important; }
+
+        /* Mini Switch Segmented Pill khusus Sort Branch (Volume | Rasio) — terisolasi total dari Nav Tab */
+        div[data-testid="stRadio"]:has(div[role="radiogroup"][aria-label="SortBranch"]) {
+            display: flex !important;
+            justify-content: flex-end !important;
+            width: 100% !important;
+            margin-top: -2px !important;
+            margin-bottom: -4px !important;
+        }
+        div[data-testid="stRadio"] > div[role="radiogroup"][aria-label="SortBranch"],
+        div.row-widget.stRadio > div[role="radiogroup"][aria-label="SortBranch"] {
+            display: inline-flex !important;
+            flex-direction: row !important;
+            align-items: center !important;
+            gap: 2px !important;
+            background-color: #E2E8F0 !important;
+            padding: 2px !important;
+            border-radius: 6px !important;
+            border-bottom: none !important;
+            width: auto !important;
+        }
+        div[data-testid="stRadio"] > div[role="radiogroup"][aria-label="SortBranch"] label,
+        div.row-widget.stRadio > div[role="radiogroup"][aria-label="SortBranch"] label {
+            background-color: transparent !important;
+            padding: 2px 10px !important;
+            border-radius: 4px !important;
+            border: none !important;
+            border-bottom: none !important;
+            box-shadow: none !important;
+            min-height: 20px !important;
+        }
+        div[data-testid="stRadio"] > div[role="radiogroup"][aria-label="SortBranch"] label p,
+        div.row-widget.stRadio > div[role="radiogroup"][aria-label="SortBranch"] label p {
+            color: #475569 !important;
+            font-size: 10px !important;
+            font-weight: 700 !important;
+            letter-spacing: 0.2px !important;
+            line-height: 1.2 !important;
+        }
+        div[data-testid="stRadio"] > div[role="radiogroup"][aria-label="SortBranch"] label:hover,
+        div.row-widget.stRadio > div[role="radiogroup"][aria-label="SortBranch"] label:hover {
+            background-color: #CBD5E1 !important;
+        }
+        div[data-testid="stRadio"] > div[role="radiogroup"][aria-label="SortBranch"] label:has(input:checked),
+        div[data-testid="stRadio"] > div[role="radiogroup"][aria-label="SortBranch"] label[data-checked="true"] {
+            background-color: #00529C !important;
+            border-bottom: none !important;
+            box-shadow: 0 1px 2px rgba(0, 58, 112, 0.25) !important;
+        }
+        div[data-testid="stRadio"] > div[role="radiogroup"][aria-label="SortBranch"] label:has(input:checked) p,
+        div[data-testid="stRadio"] > div[role="radiogroup"][aria-label="SortBranch"] label[data-checked="true"] p {
+            color: #FFFFFF !important;
+        }
 
         .stTextArea textarea {
             font-size: 11px !important;
@@ -621,6 +688,21 @@ def fmt_vis(val, is_visible=True):
     except Exception:
         s = str(val).strip()
         return "" if s in ("", "-", "–", "—") else esc(s)
+
+
+def format_ratio_badge(hit_val, tid_count, nat_avg_ratio):
+    """Format sel rasio cabang dengan badge warna terhadap rata-rata nasional."""
+    if tid_count <= 0:
+        return "<span class='ratio-badge na' title='TID Count cabang tidak tersedia'>-</span>"
+    ratio = float(hit_val) / float(tid_count)
+    tip = f"{int(hit_val)} hit ÷ {int(tid_count)} TID (Avg Nasional: {nat_avg_ratio:.2f})"
+    if nat_avg_ratio > 0 and ratio > nat_avg_ratio * 1.5:
+        cls = "high"
+    elif nat_avg_ratio > 0 and ratio > nat_avg_ratio:
+        cls = "mid"
+    else:
+        cls = "low"
+    return f"<span class='ratio-badge {cls}' title='{esc(tip)}'>{ratio:.2f}</span>"
 
 
 def clean_display_str(val):
@@ -834,7 +916,6 @@ def build_problem_breakdown_html(
     pivot_bd = pivot_bd[["W1", "W2", "W3", "W4"]].astype(int)
     pivot_bd["TOTAL"] = pivot_bd[active_weeks].sum(axis=1).astype(int)
 
-    # Hitung Unique TID per Problem Type (dictionary lookup aman di semua versi Pandas)
     uniq_tid_map = df_c[df_c["TID"] != ""].groupby("PROB_KEY")["TID"].nunique().astype(int).to_dict()
 
     if has_prev_detail:
@@ -1906,6 +1987,7 @@ elif menu_pilihan in kategori_valid:
 
     current_cat = menu_pilihan.upper()
     notes_cat_key = NOTES_CAT_KEY_MAP[current_cat]
+    sort_col = "TOTAL" if selected_week == "TOTAL" else selected_week
 
     val_prev = val_w1 = val_w2 = val_w3 = val_w4 = val_total = 0
     tier_prev = tier_w1 = tier_w2 = tier_w3 = tier_w4 = tier_total = {"1 kali": 0, "2-3 kali": 0, "> 3 kali": 0}
@@ -1913,6 +1995,7 @@ elif menu_pilihan in kategori_valid:
     df_top_branch = pd.DataFrame()
     df_prev_m = pd.DataFrame()
     df_curr_m = pd.DataFrame()
+    nat_avg_ratio = 0.0
 
     if current_cat == "ELASTIC":
         df_followup_view = load_data_gspread(SUPPORT_SS_ID, "Summary_Monitoring_Cash", "U3:Y7")
@@ -1958,8 +2041,6 @@ elif menu_pilihan in kategori_valid:
         tier_w3 = calculate_tiers(df_curr_all[df_curr_all["WEEK_CLN"] == "W3"])
         tier_w4 = calculate_tiers(df_curr_all[df_curr_all["WEEK_CLN"] == "W4"])
 
-        sort_col = "TOTAL" if selected_week == "TOTAL" else selected_week
-
         if not df_curr_m.empty:
             pivot_tid = df_curr_m.pivot_table(
                 index="TID", columns="WEEK_CLN", values="VAL_METRIC", aggfunc="sum", fill_value=0
@@ -1992,10 +2073,18 @@ elif menu_pilihan in kategori_valid:
             pivot_branch = pivot_branch[["W1", "W2", "W3", "W4"]]
             pivot_branch["TOTAL"] = pivot_branch[active_weeks].sum(axis=1)
             pivot_branch["PREV"] = [int(prev_counts_branch_map.get(b, 0)) for b in pivot_branch.index]
-            df_top_branch = pivot_branch[pivot_branch[sort_col] > 0]
-            df_top_branch = df_top_branch.sort_values(
-                by=[sort_col, "TOTAL", "PREV"], ascending=[False, False, False]
-            )
+            pivot_branch["TID_COUNT"] = [
+                int(dict_kelolaan.get(str(b).strip().upper(), 0))
+                for b in pivot_branch.index
+            ]
+            df_top_branch = pivot_branch[pivot_branch[sort_col] > 0].copy()
+            if not df_top_branch.empty:
+                df_top_branch["RATIO"] = [
+                    (float(v) / float(tc)) if tc > 0 else 0.0
+                    for v, tc in zip(df_top_branch[sort_col], df_top_branch["TID_COUNT"])
+                ]
+                total_week_hits = float(df_top_branch[sort_col].sum())
+                nat_avg_ratio = (total_week_hits / float(total_atm)) if total_atm > 0 else 0.0
 
     # Rumus Avg/Week & TARGET 20% 100% identik dengan Web App V10 (WeeklyPresent.gs & Index.html)
     val_avg_prev = js_round(val_prev / 4)
@@ -2219,7 +2308,30 @@ elif menu_pilihan in kategori_valid:
             unsafe_allow_html=True,
         )
 
-        st.markdown(f"<div class='section-title'>Top {menu_pilihan} Problem Branches</div>", unsafe_allow_html=True)
+        # TOP PROBLEM BRANCHES + MINI SWITCH (VOLUME | RASIO) & KOLOM RATIO PER WEEK TERPILIH
+        col_b_title, col_b_switch = st.columns([6.8, 3.2])
+        with col_b_title:
+            st.markdown(f"<div class='section-title'>Top {menu_pilihan} Problem Branches</div>", unsafe_allow_html=True)
+        with col_b_switch:
+            branch_sort_mode = st.radio(
+                "SortBranch",
+                ["Volume", "Rasio"],
+                horizontal=True,
+                index=0,
+                key=f"branch_sort_{current_cat}",
+                label_visibility="collapsed",
+            )
+
+        if not df_top_branch.empty:
+            if branch_sort_mode == "Rasio":
+                df_top_branch = df_top_branch.sort_values(
+                    by=["RATIO", sort_col, "TOTAL"], ascending=[False, False, False]
+                )
+            else:
+                df_top_branch = df_top_branch.sort_values(
+                    by=[sort_col, "TOTAL", "PREV"], ascending=[False, False, False]
+                )
+
         if selected_week == "W4":
             col_curr, col_prev = "W4", "W3"
         elif selected_week == "W3":
@@ -2235,16 +2347,38 @@ elif menu_pilihan in kategori_valid:
         df_chart = df_top_branch.head(5)
         if not df_chart.empty:
             fig = go.Figure()
-            y_c = df_chart[col_curr].tolist()
-            y_p = df_chart[col_prev].tolist()
             l_p = prev_meta["short"] if col_prev == "PREV" else col_prev
+
+            if branch_sort_mode == "Rasio":
+                y_p = [
+                    round(float(r[col_prev]) / float(r["TID_COUNT"]), 2) if r["TID_COUNT"] > 0 else 0.0
+                    for _, r in df_chart.iterrows()
+                ]
+                y_c = [
+                    round(float(r[col_curr]) / float(r["TID_COUNT"]), 2) if r["TID_COUNT"] > 0 else 0.0
+                    for _, r in df_chart.iterrows()
+                ]
+                text_p = [f"{v:.2f}" if v > 0 else "" for v in y_p]
+                text_c = [f"{v:.2f}" if v > 0 else "" for v in y_c]
+                max_y = max(max(y_p, default=0.0), max(y_c, default=0.0), 0.1)
+                lbl_p_name = f"{l_p} (Hit/TID)"
+                lbl_c_name = f"{col_curr} (Hit/TID)"
+            else:
+                y_p = df_chart[col_prev].tolist()
+                y_c = df_chart[col_curr].tolist()
+                text_p = [str(int(v)) if v > 0 else "" for v in y_p]
+                text_c = [str(int(v)) if v > 0 else "" for v in y_c]
+                max_y = max(max(y_p, default=0), max(y_c, default=0), 1)
+                lbl_p_name = l_p
+                lbl_c_name = col_curr
+
             fig.add_trace(
                 go.Scatter(
                     x=df_chart.index.tolist(),
                     y=y_p,
                     mode="lines+markers+text",
-                    name=l_p,
-                    text=[str(int(v)) if v > 0 else "" for v in y_p],
+                    name=lbl_p_name,
+                    text=text_p,
                     textposition="top center",
                     line=dict(color="#64748B", width=2, shape="spline"),
                 )
@@ -2254,41 +2388,54 @@ elif menu_pilihan in kategori_valid:
                     x=df_chart.index.tolist(),
                     y=y_c,
                     mode="lines+markers+text",
-                    name=col_curr,
-                    text=[str(int(v)) if v > 0 else "" for v in y_c],
+                    name=lbl_c_name,
+                    text=text_c,
                     textposition="top center",
                     line=dict(color="#F37021", width=3, shape="spline"),
                 )
             )
-            max_y = max(max(y_p, default=0), max(y_c, default=0), 1)
             fig.update_layout(
                 margin=dict(l=10, r=10, t=25, b=5),
                 legend=dict(orientation="h", yanchor="bottom", y=1.05, xanchor="center", x=0.5),
                 xaxis=dict(showgrid=False),
-                yaxis=dict(showgrid=True, range=[0, max_y * 1.4]),
+                yaxis=dict(showgrid=True, range=[0, max_y * 1.42]),
                 plot_bgcolor="rgba(0,0,0,0)",
                 height=115,
             )
             st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
 
+        ratio_hdr_lbl = f"Ratio ({selected_week})" if selected_week != "TOTAL" else "Ratio (Σ)"
+        ratio_hdr_tip = f"Rasio per ATM kelolaan ({sort_col} ÷ TID Count) | Avg Nasional: {nat_avg_ratio:.2f}"
+
         if not df_top_branch.empty:
             html_t6_rows = "".join([
-                f"<tr><td>{i}</td><td>{dict_kelolaan.get(str(branch).strip().upper(), '')}</td>"
+                f"<tr>"
+                f"<td>{i}</td>"
+                f"<td>{int(row['TID_COUNT']) if row['TID_COUNT'] > 0 else ''}</td>"
                 f"<td style='text-align:left; font-weight:600;'>{esc(branch)}</td>"
                 f"<td>{fmt_vis(row['PREV'], True)}</td>"
-                f"<td>{fmt_vis(row['W1'], show_w1)}</td><td>{fmt_vis(row['W2'], show_w2)}</td>"
-                f"<td>{fmt_vis(row['W3'], show_w3)}</td><td>{fmt_vis(row['W4'], show_w4)}</td>"
-                f"<td style='font-weight:600;'>{fmt_vis(row['TOTAL'], True)}</td></tr>"
+                f"<td>{fmt_vis(row['W1'], show_w1)}</td>"
+                f"<td>{fmt_vis(row['W2'], show_w2)}</td>"
+                f"<td>{fmt_vis(row['W3'], show_w3)}</td>"
+                f"<td>{fmt_vis(row['W4'], show_w4)}</td>"
+                f"<td style='font-weight:600;'>{fmt_vis(row['TOTAL'], True)}</td>"
+                f"<td>{format_ratio_badge(row[sort_col], row['TID_COUNT'], nat_avg_ratio)}</td>"
+                f"</tr>"
                 for i, (branch, row) in enumerate(df_top_branch.iterrows(), 1)
             ])
         else:
-            html_t6_rows = "<tr><td colspan='9'>No Data Available</td></tr>"
+            html_t6_rows = "<tr><td colspan='10'>No Data Available</td></tr>"
 
         st.markdown(
             f"<div class='table-scroll' style='margin-top:-5px;'><table class='dash-table'>"
-            f"<tr><th style='width:5%;'>No</th><th style='width:12%;'>TID Count</th><th style='text-align:left; width:22%;'>Branch_Name</th>"
-            f"<th>{prev_meta['short']}</th><th>W1</th><th>W2</th><th>W3</th><th>W4</th><th>Σ {curr_meta['short']}</th></tr>"
-            f"{html_t6_rows}</table></div>",
+            f"<tr>"
+            f"<th style='width:5%;'>No</th>"
+            f"<th style='width:10%;'>TID Count</th>"
+            f"<th style='text-align:left; width:21%;'>Branch_Name</th>"
+            f"<th>{prev_meta['short']}</th><th>W1</th><th>W2</th><th>W3</th><th>W4</th>"
+            f"<th>Σ {curr_meta['short']}</th>"
+            f"<th style='width:11%;' title='{esc(ratio_hdr_tip)}'>{esc(ratio_hdr_lbl)}</th>"
+            f"</tr>{html_t6_rows}</table></div>",
             unsafe_allow_html=True,
         )
 
