@@ -29,8 +29,8 @@ SLM_SS_ID = "1lJUV1Ghbe5Z2jCY0dJ9YCQ999pzoLO5STmrGhuuTtFY"
 BACKUP_FILE_V2 = "backup_AIMS_Master_V2.csv"
 MRI_STATUS_VALUE = "MRI2026"
 GARANSI_TARGET = "NON GARANSI - CRO"
-OUT_FLM_JENIS_TARGET = "TID NON ECP"
-OUT_FLM_ECH_TARGET = "ATM"
+PORTAL_JENIS_TARGET = "TID NON ECP"
+PORTAL_ECH_TARGET = "ATM"
 
 CORE_CATEGORIES = ["ELASTIC", "COMPLAIN", "DF REPEAT", "OUT FLM"]
 MONITORED_SYNC_CATEGORIES = ["Elastic", "Complain", "DF Repeat", "OUT Flm"]
@@ -1499,11 +1499,12 @@ def load_sync_log():
 @st.cache_data(ttl=900, show_spinner=False)
 def load_status_garansi_populations():
     """
-    Hitung otomatis 2 set populasi dari tab Status Garansi (1x tarikan):
-      - 'cro'     : Kolom F (Status Garansi) == 'NON GARANSI - CRO' -> untuk Elastic, Complain, DF Repeat
-      - 'out_flm' : Kolom B (Jenis) == 'TID NON ECP' AND Kolom J (ech) == 'ATM' -> khusus OUT Flm
+    Hitung otomatis 3 set populasi resmi dari tab Status Garansi (1x tarikan, 100% apple-to-apple Rev 2.6):
+      - 'cro'       : Status Garansi == 'NON GARANSI - CRO' -> Elastic & Complain (536 ATM)
+      - 'df_repeat' : Status Garansi == 'NON GARANSI - CRO' AND Jenis == 'TID NON ECP' AND ech == 'ATM' -> DF Repeat (470 ATM)
+      - 'out_flm'   : Jenis == 'TID NON ECP' AND ech == 'ATM' (Garansi & Non Garansi) -> OUT Flm (608 ATM)
     """
-    empty_res = {"cro": (0, {}), "out_flm": (0, {})}
+    empty_res = {"cro": (0, {}), "df_repeat": (0, {}), "out_flm": (0, {})}
     df_g = load_data_gspread(MASTER_V2_SS_ID, "Status Garansi")
     if df_g.empty or "PENGELOLA_CPC" not in df_g.columns:
         return empty_res
@@ -1520,24 +1521,34 @@ def load_status_garansi_populations():
         br_counts = df_sub[df_sub["CABANG_CLEAN"] != ""].groupby("CABANG_CLEAN").size().to_dict()
         return tot, {k: int(v) for k, v in br_counts.items()}
 
-    # 1. Populasi Non Garansi - CRO (Elastic, Complain, DF Repeat)
-    if "STATUS GARANSI" in df_g.columns:
-        status_norm = df_g["STATUS GARANSI"].map(normalize_upper_space)
-        cro_res = summarize_subset(df_g[status_norm == GARANSI_TARGET])
-    else:
-        cro_res = (0, {})
+    has_status = "STATUS GARANSI" in df_g.columns
+    has_portal_cols = ("JENIS" in df_g.columns) and ("ECH" in df_g.columns)
 
-    # 2. Populasi OUT Flm: Kolom B (Jenis) == TID NON ECP AND Kolom J (ech) == ATM (Garansi & Non Garansi)
-    if "JENIS" in df_g.columns and "ECH" in df_g.columns:
-        jenis_norm = df_g["JENIS"].map(normalize_upper_space)
-        ech_norm = df_g["ECH"].map(normalize_upper_space)
-        out_flm_res = summarize_subset(
-            df_g[(jenis_norm == OUT_FLM_JENIS_TARGET) & (ech_norm == OUT_FLM_ECH_TARGET)]
-        )
+    is_cro = (
+        df_g["STATUS GARANSI"].map(normalize_upper_space) == GARANSI_TARGET
+        if has_status
+        else pd.Series(False, index=df_g.index)
+    )
+    is_non_ecp_atm = (
+        (df_g["JENIS"].map(normalize_upper_space) == PORTAL_JENIS_TARGET)
+        & (df_g["ECH"].map(normalize_upper_space) == PORTAL_ECH_TARGET)
+        if has_portal_cols
+        else pd.Series(False, index=df_g.index)
+    )
+
+    cro_res = summarize_subset(df_g[is_cro]) if has_status else (0, {})
+    if has_portal_cols:
+        out_flm_res = summarize_subset(df_g[is_non_ecp_atm])
+        df_repeat_res = summarize_subset(df_g[is_cro & is_non_ecp_atm]) if has_status else out_flm_res
     else:
         out_flm_res = cro_res
+        df_repeat_res = cro_res
 
-    return {"cro": cro_res, "out_flm": out_flm_res}
+    return {
+        "cro": cro_res,
+        "df_repeat": df_repeat_res,
+        "out_flm": out_flm_res,
+    }
 
 
 @st.cache_data(ttl=900, show_spinner=False)
@@ -2015,10 +2026,13 @@ elif menu_pilihan in kategori_valid:
     notes_cat_key = NOTES_CAT_KEY_MAP[current_cat]
     sort_col = "TOTAL" if selected_week == "TOTAL" else selected_week
 
-    # Pilih populasi kelolaan apple-to-apple per kategori
+    # Pilih populasi kelolaan 100% apple-to-apple per kategori (sinkron Rev 2.6)
     if current_cat == "OUT FLM":
         total_atm, dict_kelolaan = pop_all["out_flm"]
         pop_scope_tip = "Populasi Kelolaan OUT Flm: TID NON ECP + ATM (Garansi & Non Garansi)"
+    elif current_cat == "DF REPEAT":
+        total_atm, dict_kelolaan = pop_all["df_repeat"]
+        pop_scope_tip = "Populasi Kelolaan DF Repeat: Non Garansi - CRO + TID NON ECP + ATM"
     else:
         total_atm, dict_kelolaan = pop_all["cro"]
         pop_scope_tip = "Populasi Kelolaan: Non Garansi - CRO"
