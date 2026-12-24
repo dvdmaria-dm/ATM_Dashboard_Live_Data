@@ -41,24 +41,20 @@ NOTES_CAT_KEY_MAP = {
     "OUT FLM": "outFlm",
 }
 
-# Konfigurasi urutan, label tampilan, dan SLA untuk Breakdown Problem Type
-OUT_FLM_CANONICAL_ORDER = ["CO DF", "CO", "DF", "OFF", "CARD READER"]
+# Konfigurasi urutan, label tampilan, dan aturan SLA Breakdown Problem Type
+# Aturan SLA OUT Flm: HANYA CO & CO DF = 30m, selain itu semua = 2j
+OUT_FLM_CANONICAL_ORDER = ["CO DF", "CO", "DF", "OFF", "CR", "CARD READER", "EPP"]
 DF_REPEAT_CANONICAL_ORDER = ["CO DF", "DF"]
-
-OUT_FLM_SLA_MAP = {
-    "CO DF": "30m",
-    "CO": "30m",
-    "DF": "2j",
-    "OFF": "2j",
-    "CARD READER": "2j",
-}
+OUT_FLM_30M_SET = {"CO", "CO DF"}
 
 PROBLEM_DISPLAY_MAP = {
     "CO DF": "CO DF",
     "CO": "CO",
     "DF": "DF",
     "OFF": "OFF",
+    "CR": "CR",
     "CARD READER": "Card Reader",
+    "EPP": "EPP",
     "LAINNYA": "Lainnya",
 }
 
@@ -156,7 +152,72 @@ st.markdown("""
         }
         .sla-pill.fast { background-color: #FFF7ED; color: #C2410C; border: 1px solid #FDBA74; }
         .sla-pill.std { background-color: #EFF6FF; color: #00529C; border: 1px solid #BFDBFE; }
-        .sla-pill.other { background-color: #F1F5F9; color: #64748B; border: 1px solid #CBD5E1; }
+
+        /* Accordion / Collapsible Breakdown by Problem Type (Instant Toggle, Zero Reload) */
+        details.breakdown-acc {
+            margin-bottom: 12px;
+            border-radius: 6px;
+            border: 1px solid #E2E8F0;
+            background-color: #FFFFFF;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+            overflow: hidden;
+        }
+        details.breakdown-acc > summary {
+            list-style: none;
+            cursor: pointer;
+            padding: 7px 10px;
+            background-color: #FFFFFF;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            user-select: none;
+            transition: background-color 0.15s ease;
+        }
+        details.breakdown-acc > summary::-webkit-details-marker {
+            display: none;
+        }
+        details.breakdown-acc > summary:hover {
+            background-color: #F1F5F9;
+        }
+        details.breakdown-acc[open] > summary {
+            border-bottom: 1px solid #E2E8F0;
+            background-color: #F8FAFC;
+        }
+        .acc-title {
+            font-size: 12px;
+            font-weight: 700;
+            color: #00529C;
+            border-left: 4px solid #F37021;
+            padding-left: 6px;
+            line-height: 1.2;
+        }
+        .acc-right {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .acc-badge {
+            font-size: 10px;
+            font-weight: 600;
+            color: #00529C;
+            background-color: #EFF6FF;
+            border: 1px solid #BFDBFE;
+            border-radius: 99px;
+            padding: 1px 8px;
+            white-space: nowrap;
+        }
+        .acc-chevron {
+            font-size: 11px;
+            font-weight: 800;
+            color: #00529C;
+            transition: transform 0.2s ease, color 0.2s ease;
+            display: inline-block;
+            line-height: 1;
+        }
+        details.breakdown-acc[open] .acc-chevron {
+            transform: rotate(180deg);
+            color: #F37021;
+        }
 
         .log-table {
             width: 100%; border-collapse: separate; border-spacing: 0;
@@ -594,6 +655,7 @@ def format_short_sync_time(raw):
 
 
 def build_problem_breakdown_html(
+    title_label,
     cat_upper,
     df_curr_m,
     df_prev_m,
@@ -605,7 +667,7 @@ def build_problem_breakdown_html(
     curr_short,
     prev_short,
 ):
-    """Membangun tabel HTML Breakdown Problem Type untuk OUT Flm & DF Repeat dengan kolom Prev otomatis."""
+    """Membangun Accordion/Collapsible HTML5 Breakdown Problem Type (default tertutup, klik buka-tutup instan)."""
     include_sla = cat_upper == "OUT FLM"
     canonical_order = OUT_FLM_CANONICAL_ORDER if include_sla else DF_REPEAT_CANONICAL_ORDER
 
@@ -619,10 +681,13 @@ def build_problem_breakdown_html(
             else "Rincian Detail Problem tersedia mulai periode Desember 2026."
         )
         return (
-            f"<div class='table-scroll' style='max-height: unset; overflow: visible; box-shadow: none; border: none; margin-bottom: 12px;'>"
-            f"<table class='dash-table' style='border: 1px solid #E2E8F0; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);'>"
-            f"<tr><td style='padding: 10px; color: #64748B; font-style: italic;'>{esc(info_msg)}</td></tr>"
-            f"</table></div>"
+            f"<details class='breakdown-acc'>"
+            f"<summary>"
+            f"<span class='acc-title'>{esc(title_label)}</span>"
+            f"<span class='acc-right'><span class='acc-badge'>Info</span><span class='acc-chevron'>&#9662;</span></span>"
+            f"</summary>"
+            f"<div style='padding: 10px; color: #64748B; font-style: italic; font-size: 10.5px; text-align: center;'>{esc(info_msg)}</div>"
+            f"</details>"
         )
 
     df_c = df_curr_m.copy()
@@ -647,13 +712,11 @@ def build_problem_breakdown_html(
     else:
         pivot_bd["PREV"] = 0
 
-    # Filter baris yang bernilai > 0 pada periode aktif (atau prev jika kolom Prev tampil)
     if has_prev_detail:
         pivot_bd = pivot_bd[(pivot_bd["TOTAL"] > 0) | (pivot_bd["PREV"] > 0)]
     else:
         pivot_bd = pivot_bd[pivot_bd["TOTAL"] > 0]
 
-    # Urutan baris: standar operasional dulu -> tipe dinamis lain (sort desc) -> Lainnya di paling bawah
     present_keys = list(pivot_bd.index)
     ordered_keys = [k for k in canonical_order if k in present_keys]
     extra_keys = [k for k in present_keys if k not in canonical_order and k != "LAINNYA"]
@@ -671,7 +734,6 @@ def build_problem_breakdown_html(
     grand_w4 = int(pivot_bd["W4"].sum())
     grand_total = int(pivot_bd["TOTAL"].sum())
 
-    # Header dinamis (SLA khusus OUT Flm; Prev muncul otomatis bila bulan lalu sudah punya DETAIL_PROBLEM)
     sla_th = "<th style='width: 10%;'>SLA</th>" if include_sla else ""
     prev_th = f"<th style='width: 11%;'>{esc(prev_short)}</th>" if has_prev_detail else ""
     prob_w = "23%" if (include_sla and has_prev_detail) else ("28%" if (include_sla or has_prev_detail) else "32%")
@@ -692,9 +754,12 @@ def build_problem_breakdown_html(
         share_pct = f"{(row['TOTAL'] / grand_total) * 100:.1f}%" if grand_total > 0 and row["TOTAL"] > 0 else ""
 
         if include_sla:
-            sla_val = OUT_FLM_SLA_MAP.get(prob_key, "-")
-            sla_cls = "fast" if sla_val == "30m" else ("std" if sla_val == "2j" else "other")
-            sla_td = f"<td><span class='sla-pill {sla_cls}'>{esc(sla_val)}</span></td>"
+            # Aturan SLA OUT Flm: Hanya CO & CO DF = 30m, di luar itu semua = 2j
+            if prob_key in OUT_FLM_30M_SET:
+                sla_val, sla_cls = "30m", "fast"
+            else:
+                sla_val, sla_cls = "2j", "std"
+            sla_td = f"<td><span class='sla-pill {sla_cls}'>{sla_val}</span></td>"
         else:
             sla_td = ""
 
@@ -730,11 +795,21 @@ def build_problem_breakdown_html(
         f"</tr>"
     )
 
+    badge_text = f"{len(ordered_keys)} Tipe • Σ {curr_short}: {grand_total}"
+
     return (
-        f"<div class='table-scroll' style='max-height: unset; overflow: visible; box-shadow: none; border: none; margin-bottom: 12px;'>"
-        f"<table class='dash-table' style='border: 1px solid #E2E8F0; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);'>"
-        f"{header_html}{rows_html}"
-        f"</table></div>"
+        f"<details class='breakdown-acc'>"
+        f"<summary title='Klik untuk buka/tutup rincian jenis problem'>"
+        f"<span class='acc-title'>{esc(title_label)}</span>"
+        f"<span class='acc-right'>"
+        f"<span class='acc-badge'>{esc(badge_text)}</span>"
+        f"<span class='acc-chevron'>&#9662;</span>"
+        f"</span>"
+        f"</summary>"
+        f"<div class='table-scroll' style='max-height: unset; overflow-x: auto; border: none; border-radius: 0; box-shadow: none; margin-bottom: 0;'>"
+        f"<table class='dash-table'>{header_html}{rows_html}</table>"
+        f"</div>"
+        f"</details>"
     )
 
 
@@ -1683,7 +1758,7 @@ elif menu_pilihan in kategori_valid:
         )
         st.markdown(html_t2, unsafe_allow_html=True)
 
-        # BLOK KE-3 KOLOM KIRI: Daily Follow-up (Elastic/Complain) ATAU Breakdown Problem Type (OUT Flm/DF Repeat)
+        # BLOK KE-3 KOLOM KIRI: Daily Follow-up (Elastic/Complain) ATAU Accordion Breakdown (OUT Flm/DF Repeat)
         if current_cat in ["ELASTIC", "COMPLAIN"]:
             st.markdown(f"<div class='section-title'>{menu_pilihan} Daily Follow-up</div>", unsafe_allow_html=True)
             html_t3_rows, table_structure = "", ""
@@ -1733,11 +1808,8 @@ elif menu_pilihan in kategori_valid:
             )
 
         elif current_cat in ["OUT FLM", "DF REPEAT"]:
-            st.markdown(
-                f"<div class='section-title'>{menu_pilihan} Breakdown by Problem Type</div>",
-                unsafe_allow_html=True,
-            )
             html_breakdown = build_problem_breakdown_html(
+                title_label=f"{menu_pilihan} Breakdown by Problem Type",
                 cat_upper=current_cat,
                 df_curr_m=df_curr_m,
                 df_prev_m=df_prev_m,
