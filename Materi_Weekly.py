@@ -144,6 +144,19 @@ st.markdown("""
         .dash-table tr:nth-child(even) { background-color: #F8FAFC; }
         .dash-table tr:hover { background-color: #E2E8F0; }
 
+        /* Highlight baris cabang aktif pada tabel Top Problem Branches */
+        .dash-table tr.branch-selected td {
+            background-color: #FFF7ED !important;
+            color: #0F172A !important;
+            border-top: 1px solid #FDBA74;
+            border-bottom: 1px solid #FDBA74;
+        }
+        .dash-table tr.branch-selected td:first-child {
+            box-shadow: inset 3px 0 0 #F37021;
+            font-weight: 700;
+            color: #C2410C !important;
+        }
+
         .sla-pill {
             display: inline-block;
             padding: 1px 6px;
@@ -169,14 +182,15 @@ st.markdown("""
         .ratio-badge.low { background-color: #DCFCE7; color: #15803D; }
         .ratio-badge.na { background-color: transparent; color: #94A3B8; font-weight: 500; }
 
-        /* Badge Indikator Filter Cabang Aktif pada Top TID & SLM Follow-up */
+        /* Baris judul sejajar persis 1 baris (tanpa mendorong tinggi kolom) */
         .section-title-row {
             display: flex;
             align-items: center;
-            gap: 7px;
-            flex-wrap: wrap;
+            gap: 6px;
+            flex-wrap: nowrap;
             margin-bottom: 4px;
             margin-top: 0px;
+            min-height: 18px;
         }
         .filter-pill {
             display: inline-block;
@@ -186,8 +200,20 @@ st.markdown("""
             background-color: #FFF7ED;
             border: 1px solid #FDBA74;
             border-radius: 99px;
-            padding: 1px 7px;
-            line-height: 1.3;
+            padding: 0px 7px;
+            line-height: 1.4;
+            white-space: nowrap;
+        }
+        .nat-pill {
+            display: inline-block;
+            font-size: 9px;
+            font-weight: 600;
+            color: #475569;
+            background-color: #F1F5F9;
+            border: 1px solid #CBD5E1;
+            border-radius: 99px;
+            padding: 0px 6px;
+            line-height: 1.4;
             white-space: nowrap;
         }
 
@@ -391,44 +417,20 @@ st.markdown("""
             font-size: 12px; font-weight: 700; color: #00529C;
             margin-bottom: 4px; margin-top: 0px;
             border-left: 4px solid #F37021; padding-left: 6px;
+            line-height: 1.3;
         }
         .note-label {
             font-size: 11px; font-weight: 700; color: #003A70;
             margin-bottom: 2px; margin-top: 2px;
         }
 
-        /* Selectbox Bulan & Week ramping dan sejajar */
+        /* Selectbox Cabang, Bulan & Week ramping dan sejajar 38px */
         div[data-baseweb="select"] > div {
-            font-size: 12px !important; font-weight: 600 !important;
+            font-size: 11.5px !important; font-weight: 600 !important;
             padding-top: 2px !important; padding-bottom: 2px !important;
             min-height: 38px !important; height: 38px !important;
             border-radius: 6px !important; color: #00529C !important;
             border-color: #CBD5E1 !important;
-        }
-
-        /* Mini Selectbox khusus Filter Cabang di baris judul Top Problem Terminal IDs */
-        div[class*="st-key-tid_branch_filter_"],
-        div[data-testid="stSelectbox"]:has(input[aria-label*="FilterCabangTID"]) {
-            margin-top: -4px !important;
-            margin-bottom: 2px !important;
-        }
-        div[class*="st-key-tid_branch_filter_"] div[data-baseweb="select"] > div,
-        div[data-testid="stSelectbox"]:has(input[aria-label*="FilterCabangTID"]) div[data-baseweb="select"] > div {
-            min-height: 26px !important;
-            height: 26px !important;
-            font-size: 10.5px !important;
-            font-weight: 700 !important;
-            padding-top: 0px !important;
-            padding-bottom: 0px !important;
-            border-radius: 5px !important;
-            color: #00529C !important;
-            background-color: #FFFFFF !important;
-            border-color: #CBD5E1 !important;
-        }
-        div[class*="st-key-tid_branch_filter_"] div[data-baseweb="select"] svg,
-        div[data-testid="stSelectbox"]:has(input[aria-label*="FilterCabangTID"]) div[data-baseweb="select"] svg {
-            width: 14px !important;
-            height: 14px !important;
         }
 
         /* Tombol Refresh atas sejajar 38px dengan dropdown & fullscreen */
@@ -459,13 +461,14 @@ st.markdown("""
 
         div[data-testid="stRadio"] > div[role="radiogroup"] label,
         div.row-widget.stRadio > div[role="radiogroup"] label {
-            background-color: #F1F5F9 !important; padding: 9px 18px !important; border-radius: 8px 8px 0px 0px !important;
+            background-color: #F1F5F9 !important; padding: 9px 14px !important; border-radius: 8px 8px 0px 0px !important;
             cursor: pointer !important; border: none !important; border-bottom: 4px solid transparent !important;
             transition: all 0.2s ease-in-out !important; margin-bottom: 0px !important; box-shadow: none !important;
+            white-space: nowrap !important;
         }
         div[data-testid="stRadio"] > div[role="radiogroup"] label p,
         div.row-widget.stRadio > div[role="radiogroup"] label p {
-            color: #00529C !important; font-weight: 600 !important; font-size: 12px !important; margin: 0px !important;
+            color: #00529C !important; font-weight: 600 !important; font-size: 11.5px !important; margin: 0px !important;
         }
 
         div[data-testid="stRadio"] > div[role="radiogroup"] label:hover,
@@ -486,8 +489,8 @@ st.markdown("""
             display: flex !important;
             justify-content: flex-end !important;
             width: 100% !important;
-            margin-top: -2px !important;
-            margin-bottom: -4px !important;
+            margin-top: -4px !important;
+            margin-bottom: -6px !important;
         }
         div[data-testid="stRadio"] > div[role="radiogroup"][aria-label="SortBranch"],
         div.row-widget.stRadio > div[role="radiogroup"][aria-label="SortBranch"] {
@@ -761,7 +764,6 @@ def compute_non_overlapping_positions(y_prev_list, y_curr_list, max_y):
     for vp, vc in zip(y_prev_list, y_curr_list):
         low_val = min(float(vp), float(vc))
         if low_val > 0 and low_val < low_thresh:
-            # Kedua titik sangat dekat sumbu X -> pisahkan kiri/kanan atas agar bebas dari nama cabang
             if float(vc) >= float(vp):
                 pos_curr.append("top right")
                 pos_prev.append("top left")
@@ -769,7 +771,6 @@ def compute_non_overlapping_positions(y_prev_list, y_curr_list, max_y):
                 pos_prev.append("top right")
                 pos_curr.append("top left")
         else:
-            # Nilai lebih tinggi (atau seri) di atas titik, nilai lebih rendah di bawah titik
             if float(vc) >= float(vp):
                 pos_curr.append("top center")
                 pos_prev.append("bottom center")
@@ -943,6 +944,12 @@ def format_short_sync_time(raw):
     return s
 
 
+def get_val_metric_series(df_sub, cat_upper):
+    if cat_upper == "COMPLAIN" and "JUMLAH_COMPLAIN" in df_sub.columns:
+        return pd.to_numeric(df_sub["JUMLAH_COMPLAIN"], errors="coerce").fillna(0)
+    return pd.Series(1, index=df_sub.index)
+
+
 def build_problem_breakdown_html(
     title_label,
     cat_upper,
@@ -959,25 +966,27 @@ def build_problem_breakdown_html(
     prev_short,
     dict_slm_tgl,
     dict_slm_act,
+    branch_tag="",
 ):
     """Accordion Breakdown Problem Type + kolom Unik TID + Nested Drill-Down sampai level TID (Zero Reload)."""
     include_sla = cat_upper == "OUT FLM"
     include_night = cat_upper == "OUT FLM"
     canonical_order = OUT_FLM_CANONICAL_ORDER if include_sla else DF_REPEAT_CANONICAL_ORDER
+    branch_pill_html = f"<span class='filter-pill'>{esc(branch_tag)}</span>" if branch_tag else ""
 
     has_curr_detail = (not df_curr_m.empty) and (df_curr_m["DETAIL_PROBLEM"] != "").any()
     has_prev_detail = (not df_prev_m.empty) and (df_prev_m["DETAIL_PROBLEM"] != "").any()
 
     if not has_curr_detail:
         info_msg = (
-            "Belum ada data problem pada periode/minggu terpilih."
+            "Belum ada data problem pada periode/minggu/cabang terpilih."
             if df_curr_m.empty
             else "Rincian Detail Problem tersedia mulai periode Desember 2026."
         )
         return (
             f"<details class='breakdown-acc'>"
             f"<summary>"
-            f"<span class='acc-title'>{esc(title_label)}</span>"
+            f"<span style='display:flex; align-items:center; gap:6px;'><span class='acc-title'>{esc(title_label)}</span>{branch_pill_html}</span>"
             f"<span class='acc-right'><span class='acc-badge'>Info</span><span class='acc-chevron'>&#9662;</span></span>"
             f"</summary>"
             f"<div style='padding: 10px; color: #64748B; font-style: italic; font-size: 10.5px; text-align: center;'>{esc(info_msg)}</div>"
@@ -1243,7 +1252,7 @@ def build_problem_breakdown_html(
     return (
         f"<details class='breakdown-acc'>"
         f"<summary title='Klik untuk buka/tutup rincian jenis problem & bedah TID'>"
-        f"<span class='acc-title'>{esc(title_label)}</span>"
+        f"<span style='display:flex; align-items:center; gap:6px;'><span class='acc-title'>{esc(title_label)}</span>{branch_pill_html}</span>"
         f"<span class='acc-right'>"
         f"<span class='acc-badge'>{esc(badge_text)}</span>"
         f"<span class='acc-chevron'>&#9662;</span>"
@@ -1258,7 +1267,7 @@ def build_problem_breakdown_html(
 
 
 def render_fullscreen_button():
-    """Tombol toggle Fullscreen elegan sejajar dengan dropdown Bulan & Week."""
+    """Tombol toggle Fullscreen elegan sejajar dengan dropdown Cabang, Bulan & Week."""
     components.html(
         """
         <!DOCTYPE html>
@@ -1771,8 +1780,10 @@ for msg in master_warnings:
     st.warning(msg)
 
 # ==========================================
-# 6. NAVIGASI, FILTER PERIODE RAMPING & FULLSCREEN
+# 6. NAVIGASI, FILTER CABANG (PILIHAN B), PERIODE & FULLSCREEN
 # ==========================================
+kategori_valid = ["Elastic", "Complain", "DF Repeat", "OUT Flm"]
+
 available_periods = (
     sorted(df_master["PERIODE_KEY"].dropna().unique().tolist(), reverse=True)
     if not df_master.empty and "PERIODE_KEY" in df_master.columns
@@ -1780,7 +1791,9 @@ available_periods = (
 )
 period_label_map = {pk: parse_period_meta(pk)["label"] for pk in available_periods}
 
-col_nav, col_space_top, col_filter1, col_filter2, col_refresh, col_fs = st.columns([6.4, 0.2, 1.35, 0.75, 0.45, 0.85])
+col_nav, col_branch_top, col_filter1, col_filter2, col_refresh, col_fs = st.columns(
+    [5.35, 1.45, 1.25, 0.70, 0.42, 0.83]
+)
 
 with col_nav:
     menu_list = ["Home", "⭐ MRI PROJECT", "Elastic", "Complain", "DF Repeat", "OUT Flm", "Logistic"]
@@ -1838,16 +1851,57 @@ show_w2 = "W2" in active_weeks
 show_w3 = "W3" in active_weeks
 show_w4 = "W4" in active_weeks
 
+# Dropdown Filter Cabang 1 Halaman Penuh (Pilihan B) di samping dropdown Bulan — khusus 4 kategori utama
+selected_branch = "Semua Cabang"
+with col_branch_top:
+    if menu_pilihan in kategori_valid:
+        cat_u_top = menu_pilihan.upper()
+        sort_col_top = "TOTAL" if selected_week == "TOTAL" else selected_week
+        branch_hit_map_top = {}
+        branch_opts_top = ["Semua Cabang"]
+
+        if not df_master.empty:
+            df_cat_top = df_master[
+                (df_master["KATEGORI"] == cat_u_top)
+                & (df_master["PERIODE_KEY"] == selected_period)
+                & (df_master["WEEK_CLN"].isin(active_weeks))
+            ].copy()
+            if not df_cat_top.empty:
+                df_cat_top["VAL_METRIC"] = get_val_metric_series(df_cat_top, cat_u_top)
+                df_cat_top = df_cat_top[(df_cat_top["VAL_METRIC"] > 0) & (df_cat_top["CABANG"] != "")]
+                if not df_cat_top.empty:
+                    piv_b_top = df_cat_top.pivot_table(
+                        index="CABANG", columns="WEEK_CLN", values="VAL_METRIC", aggfunc="sum", fill_value=0
+                    )
+                    for w in ["W1", "W2", "W3", "W4"]:
+                        if w not in piv_b_top.columns:
+                            piv_b_top[w] = 0
+                    piv_b_top["TOTAL"] = piv_b_top[active_weeks].sum(axis=1)
+                    piv_b_top = piv_b_top[piv_b_top[sort_col_top] > 0].sort_values(
+                        by=[sort_col_top, "TOTAL"], ascending=[False, False]
+                    )
+                    branch_hit_map_top = piv_b_top[sort_col_top].astype(int).to_dict()
+                    branch_opts_top = ["Semua Cabang"] + piv_b_top.index.tolist()
+
+        branch_state_key = f"top_branch_filter_{cat_u_top}"
+        if branch_state_key in st.session_state and st.session_state[branch_state_key] not in branch_opts_top:
+            st.session_state[branch_state_key] = "Semua Cabang"
+
+        selected_branch = st.selectbox(
+            "Cabang",
+            options=branch_opts_top,
+            format_func=lambda b: (
+                "Semua Cabang"
+                if b == "Semua Cabang"
+                else (f"{b} ({branch_hit_map_top[b]})" if b in branch_hit_map_top else b)
+            ),
+            key=branch_state_key,
+            label_visibility="collapsed",
+        )
+    else:
+        st.empty()
+
 st.markdown("<hr style='margin-top: 6px; margin-bottom: 10px; border: 0; height: 0px;'>", unsafe_allow_html=True)
-
-kategori_valid = ["Elastic", "Complain", "DF Repeat", "OUT Flm"]
-
-
-def get_val_metric_series(df_sub, cat_upper):
-    if cat_upper == "COMPLAIN" and "JUMLAH_COMPLAIN" in df_sub.columns:
-        return pd.to_numeric(df_sub["JUMLAH_COMPLAIN"], errors="coerce").fillna(0)
-    return pd.Series(1, index=df_sub.index)
-
 
 # ==========================================
 # 7. HALAMAN HOME
@@ -2087,7 +2141,7 @@ elif menu_pilihan == "⭐ MRI PROJECT":
         render_mri_column(col_mri_right, "DF Repeat", mri_dfrepeat)
 
 # ==========================================
-# 9. HALAMAN HIGHLIGHT 4 KATEGORI UTAMA
+# 9. HALAMAN HIGHLIGHT 4 KATEGORI UTAMA (MODE NASIONAL / BEDAH CABANG PENUH)
 # ==========================================
 elif menu_pilihan in kategori_valid:
     dict_slm_tgl, dict_slm_act = load_slm_visit_log()
@@ -2097,24 +2151,33 @@ elif menu_pilihan in kategori_valid:
     current_cat = menu_pilihan.upper()
     notes_cat_key = NOTES_CAT_KEY_MAP[current_cat]
     sort_col = "TOTAL" if selected_week == "TOTAL" else selected_week
+    is_branch_mode = selected_branch != "Semua Cabang"
 
     # Pilih populasi kelolaan 100% apple-to-apple per kategori (sinkron Rev 2.6)
     if current_cat == "OUT FLM":
-        total_atm, dict_kelolaan = pop_all["out_flm"]
-        pop_scope_tip = "Populasi Kelolaan OUT Flm: TID NON ECP + ATM (Garansi & Non Garansi)"
+        total_atm_nat, dict_kelolaan = pop_all["out_flm"]
+        pop_scope_base = "TID NON ECP + ATM (Garansi & Non Garansi)"
     elif current_cat == "DF REPEAT":
-        total_atm, dict_kelolaan = pop_all["df_repeat"]
-        pop_scope_tip = "Populasi Kelolaan DF Repeat: Non Garansi - CRO + TID NON ECP + ATM"
+        total_atm_nat, dict_kelolaan = pop_all["df_repeat"]
+        pop_scope_base = "Non Garansi - CRO + TID NON ECP + ATM"
     else:
-        total_atm, dict_kelolaan = pop_all["cro"]
-        pop_scope_tip = "Populasi Kelolaan: Non Garansi - CRO"
+        total_atm_nat, dict_kelolaan = pop_all["cro"]
+        pop_scope_base = "Non Garansi - CRO"
+
+    if is_branch_mode:
+        overview_total_atm = int(dict_kelolaan.get(selected_branch, 0))
+        pop_scope_overview_tip = f"Populasi Kelolaan {selected_branch}: {pop_scope_base}"
+    else:
+        overview_total_atm = total_atm_nat
+        pop_scope_overview_tip = f"Populasi Kelolaan Nasional: {pop_scope_base}"
+    pop_scope_branch_tip = f"Populasi Kelolaan per Cabang: {pop_scope_base}"
 
     val_prev = val_w1 = val_w2 = val_w3 = val_w4 = val_total = 0
     tier_prev = tier_w1 = tier_w2 = tier_w3 = tier_w4 = tier_total = {"1 kali": 0, "2-3 kali": 0, "> 3 kali": 0}
     df_top_tid = pd.DataFrame()
     df_top_branch = pd.DataFrame()
-    df_prev_m = pd.DataFrame()
-    df_curr_m = pd.DataFrame()
+    df_prev_scope = pd.DataFrame()
+    df_curr_scope = pd.DataFrame()
     nat_avg_ratio = 0.0
 
     if current_cat == "ELASTIC":
@@ -2125,70 +2188,24 @@ elif menu_pilihan in kategori_valid:
         df_followup_view = pd.DataFrame()
 
     if not df_master.empty:
-        df_cat = df_master[df_master["KATEGORI"] == current_cat].copy()
-        df_cat["VAL_METRIC"] = get_val_metric_series(df_cat, current_cat)
-        df_cat = df_cat[df_cat["VAL_METRIC"] > 0]
+        # 1) Data Nasional Kategori -> untuk Top Problem Branches (selalu nasional sebagai benchmark)
+        df_cat_nat = df_master[df_master["KATEGORI"] == current_cat].copy()
+        df_cat_nat["VAL_METRIC"] = get_val_metric_series(df_cat_nat, current_cat)
+        df_cat_nat = df_cat_nat[df_cat_nat["VAL_METRIC"] > 0]
 
-        df_prev_m = df_cat[(df_cat["PERIODE_KEY"] == prev_period) & (df_cat["WEEK_CLN"].isin(["W1", "W2", "W3", "W4"]))]
-        val_prev = int(df_prev_m["VAL_METRIC"].sum())
-        prev_counts_tid_map = df_prev_m.groupby("TID")["VAL_METRIC"].sum().to_dict()
-        prev_counts_branch_map = df_prev_m.groupby("CABANG")["VAL_METRIC"].sum().to_dict()
+        df_prev_nat = df_cat_nat[
+            (df_cat_nat["PERIODE_KEY"] == prev_period)
+            & (df_cat_nat["WEEK_CLN"].isin(["W1", "W2", "W3", "W4"]))
+        ]
+        prev_counts_branch_map = df_prev_nat.groupby("CABANG")["VAL_METRIC"].sum().to_dict()
 
-        df_curr_all = df_cat[df_cat["PERIODE_KEY"] == selected_period]
-        df_curr_m = df_curr_all[df_curr_all["WEEK_CLN"].isin(active_weeks)]
-        val_total = int(df_curr_m["VAL_METRIC"].sum())
+        df_curr_nat = df_cat_nat[
+            (df_cat_nat["PERIODE_KEY"] == selected_period)
+            & (df_cat_nat["WEEK_CLN"].isin(active_weeks))
+        ]
 
-        val_w1 = int(df_curr_all[df_curr_all["WEEK_CLN"] == "W1"]["VAL_METRIC"].sum())
-        val_w2 = int(df_curr_all[df_curr_all["WEEK_CLN"] == "W2"]["VAL_METRIC"].sum())
-        val_w3 = int(df_curr_all[df_curr_all["WEEK_CLN"] == "W3"]["VAL_METRIC"].sum())
-        val_w4 = int(df_curr_all[df_curr_all["WEEK_CLN"] == "W4"]["VAL_METRIC"].sum())
-
-        def calculate_tiers(df_p):
-            if df_p.empty or "TID" not in df_p.columns:
-                return {"1 kali": 0, "2-3 kali": 0, "> 3 kali": 0}
-            c = df_p.groupby("TID")["VAL_METRIC"].sum()
-            c = c[c > 0]
-            return {
-                "1 kali": int((c <= 1).sum()),
-                "2-3 kali": int(((c >= 2) & (c <= 3)).sum()),
-                "> 3 kali": int((c > 3).sum()),
-            }
-
-        tier_prev = calculate_tiers(df_prev_m)
-        tier_total = calculate_tiers(df_curr_m)
-        tier_w1 = calculate_tiers(df_curr_all[df_curr_all["WEEK_CLN"] == "W1"])
-        tier_w2 = calculate_tiers(df_curr_all[df_curr_all["WEEK_CLN"] == "W2"])
-        tier_w3 = calculate_tiers(df_curr_all[df_curr_all["WEEK_CLN"] == "W3"])
-        tier_w4 = calculate_tiers(df_curr_all[df_curr_all["WEEK_CLN"] == "W4"])
-
-        if not df_curr_m.empty:
-            pivot_tid = df_curr_m.pivot_table(
-                index="TID", columns="WEEK_CLN", values="VAL_METRIC", aggfunc="sum", fill_value=0
-            )
-            for w in ["W1", "W2", "W3", "W4"]:
-                if w not in pivot_tid.columns:
-                    pivot_tid[w] = 0
-            pivot_tid = pivot_tid[["W1", "W2", "W3", "W4"]]
-            pivot_tid["TOTAL"] = pivot_tid[active_weeks].sum(axis=1)
-
-            df_latest_meta = df_master[df_master["TID"] != ""].drop_duplicates("TID", keep="last").set_index("TID")
-            loc_latest_map = df_latest_meta["LOKASI"].to_dict() if "LOKASI" in df_latest_meta.columns else {}
-            br_latest_map = df_latest_meta["CABANG"].to_dict() if "CABANG" in df_latest_meta.columns else {}
-
-            df_curr_meta = df_curr_m[df_curr_m["TID"] != ""].drop_duplicates("TID", keep="last").set_index("TID")
-            loc_curr_map = df_curr_meta["LOKASI"].to_dict() if "LOKASI" in df_curr_meta.columns else {}
-            br_curr_map = df_curr_meta["CABANG"].to_dict() if "CABANG" in df_curr_meta.columns else {}
-
-            df_top_tid = pivot_tid.copy()
-            df_top_tid["PREV"] = [int(prev_counts_tid_map.get(t, 0)) for t in df_top_tid.index]
-            df_top_tid["Location"] = [(loc_curr_map.get(t) or loc_latest_map.get(t) or "-") for t in df_top_tid.index]
-            df_top_tid["Branch"] = [(br_curr_map.get(t) or br_latest_map.get(t) or "-") for t in df_top_tid.index]
-            df_top_tid = df_top_tid[df_top_tid[sort_col] > 0]
-            df_top_tid = df_top_tid.sort_values(
-                by=[sort_col, "TOTAL", "PREV"], ascending=[False, False, False]
-            )
-
-            pivot_branch = df_curr_m.pivot_table(
+        if not df_curr_nat.empty:
+            pivot_branch = df_curr_nat.pivot_table(
                 index="CABANG", columns="WEEK_CLN", values="VAL_METRIC", aggfunc="sum", fill_value=0
             )
             for w in ["W1", "W2", "W3", "W4"]:
@@ -2210,18 +2227,91 @@ elif menu_pilihan in kategori_valid:
                 df_top_branch = df_top_branch.sort_values(
                     by=[sort_col, "TOTAL", "PREV"], ascending=[False, False, False]
                 )
-                total_week_hits = float(df_top_branch[sort_col].sum())
-                nat_avg_ratio = (total_week_hits / float(total_atm)) if total_atm > 0 else 0.0
+                total_week_hits_nat = float(df_top_branch[sort_col].sum())
+                nat_avg_ratio = (total_week_hits_nat / float(total_atm_nat)) if total_atm_nat > 0 else 0.0
+
+        # 2) Data Scope Aktif (Nasional atau Cabang Terpilih) -> Overview, Risk Tiers, Breakdown, Top TID, SLM
+        df_cat_scope = df_cat_nat[df_cat_nat["CABANG"] == selected_branch] if is_branch_mode else df_cat_nat
+
+        df_prev_scope = df_cat_scope[
+            (df_cat_scope["PERIODE_KEY"] == prev_period)
+            & (df_cat_scope["WEEK_CLN"].isin(["W1", "W2", "W3", "W4"]))
+        ]
+        val_prev = int(df_prev_scope["VAL_METRIC"].sum())
+        prev_counts_tid_map = df_prev_scope.groupby("TID")["VAL_METRIC"].sum().to_dict()
+
+        df_curr_all_scope = df_cat_scope[df_cat_scope["PERIODE_KEY"] == selected_period]
+        df_curr_scope = df_curr_all_scope[df_curr_all_scope["WEEK_CLN"].isin(active_weeks)]
+        val_total = int(df_curr_scope["VAL_METRIC"].sum())
+
+        val_w1 = int(df_curr_all_scope[df_curr_all_scope["WEEK_CLN"] == "W1"]["VAL_METRIC"].sum())
+        val_w2 = int(df_curr_all_scope[df_curr_all_scope["WEEK_CLN"] == "W2"]["VAL_METRIC"].sum())
+        val_w3 = int(df_curr_all_scope[df_curr_all_scope["WEEK_CLN"] == "W3"]["VAL_METRIC"].sum())
+        val_w4 = int(df_curr_all_scope[df_curr_all_scope["WEEK_CLN"] == "W4"]["VAL_METRIC"].sum())
+
+        def calculate_tiers(df_p):
+            if df_p.empty or "TID" not in df_p.columns:
+                return {"1 kali": 0, "2-3 kali": 0, "> 3 kali": 0}
+            c = df_p.groupby("TID")["VAL_METRIC"].sum()
+            c = c[c > 0]
+            return {
+                "1 kali": int((c <= 1).sum()),
+                "2-3 kali": int(((c >= 2) & (c <= 3)).sum()),
+                "> 3 kali": int((c > 3).sum()),
+            }
+
+        tier_prev = calculate_tiers(df_prev_scope)
+        tier_total = calculate_tiers(df_curr_scope)
+        tier_w1 = calculate_tiers(df_curr_all_scope[df_curr_all_scope["WEEK_CLN"] == "W1"])
+        tier_w2 = calculate_tiers(df_curr_all_scope[df_curr_all_scope["WEEK_CLN"] == "W2"])
+        tier_w3 = calculate_tiers(df_curr_all_scope[df_curr_all_scope["WEEK_CLN"] == "W3"])
+        tier_w4 = calculate_tiers(df_curr_all_scope[df_curr_all_scope["WEEK_CLN"] == "W4"])
+
+        if not df_curr_scope.empty:
+            pivot_tid = df_curr_scope.pivot_table(
+                index="TID", columns="WEEK_CLN", values="VAL_METRIC", aggfunc="sum", fill_value=0
+            )
+            for w in ["W1", "W2", "W3", "W4"]:
+                if w not in pivot_tid.columns:
+                    pivot_tid[w] = 0
+            pivot_tid = pivot_tid[["W1", "W2", "W3", "W4"]]
+            pivot_tid["TOTAL"] = pivot_tid[active_weeks].sum(axis=1)
+
+            df_latest_meta = df_master[df_master["TID"] != ""].drop_duplicates("TID", keep="last").set_index("TID")
+            loc_latest_map = df_latest_meta["LOKASI"].to_dict() if "LOKASI" in df_latest_meta.columns else {}
+            br_latest_map = df_latest_meta["CABANG"].to_dict() if "CABANG" in df_latest_meta.columns else {}
+
+            df_curr_meta = df_curr_scope[df_curr_scope["TID"] != ""].drop_duplicates("TID", keep="last").set_index("TID")
+            loc_curr_map = df_curr_meta["LOKASI"].to_dict() if "LOKASI" in df_curr_meta.columns else {}
+            br_curr_map = df_curr_meta["CABANG"].to_dict() if "CABANG" in df_curr_meta.columns else {}
+
+            df_top_tid = pivot_tid.copy()
+            df_top_tid["PREV"] = [int(prev_counts_tid_map.get(t, 0)) for t in df_top_tid.index]
+            df_top_tid["Location"] = [(loc_curr_map.get(t) or loc_latest_map.get(t) or "-") for t in df_top_tid.index]
+            df_top_tid["Branch"] = [(br_curr_map.get(t) or br_latest_map.get(t) or "-") for t in df_top_tid.index]
+            df_top_tid = df_top_tid[df_top_tid[sort_col] > 0]
+            df_top_tid = df_top_tid.sort_values(
+                by=[sort_col, "TOTAL", "PREV"], ascending=[False, False, False]
+            )
 
     # Rumus Avg/Week & TARGET 20% 100% identik dengan Web App V10 (WeeklyPresent.gs & Index.html)
     val_avg_prev = js_round(val_prev / 4)
     tgt_weekly_val = js_round((val_prev / 4) * 0.8)
     tgt_monthly_val = tgt_weekly_val * 4
 
+    branch_badge_simple = f"<span class='filter-pill'>{esc(selected_branch)}</span>" if is_branch_mode else ""
+
     col_left, col_spacer, col_right = st.columns([10, 0.2, 10])
 
     with col_left:
-        st.markdown(f"<div class='section-title'>All {menu_pilihan} Overview</div>", unsafe_allow_html=True)
+        ov_title_text = f"{menu_pilihan} Overview" if is_branch_mode else f"All {menu_pilihan} Overview"
+        st.markdown(
+            f"<div class='section-title-row'>"
+            f"<span class='section-title' style='margin-bottom:0;'>{esc(ov_title_text)}</span>"
+            f"{branch_badge_simple}"
+            f"</div>",
+            unsafe_allow_html=True,
+        )
         val_w1_s = fmt_vis(val_w1, show_w1)
         val_w2_s = fmt_vis(val_w2, show_w2)
         val_w3_s = fmt_vis(val_w3, show_w3)
@@ -2235,10 +2325,10 @@ elif menu_pilihan in kategori_valid:
         html_t1 = (
             f"<div class='table-scroll' style='max-height: unset; overflow: visible; box-shadow: none; border: none; margin-bottom: 12px;'>"
             f"<table class='dash-table' style='border: 1px solid #E2E8F0; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);'>"
-            f"<tr><th style='width: 14%;' title='{esc(pop_scope_tip)}'>Total ATM</th><th style='width: 12%;'>{prev_meta['short']} (prev)</th>"
+            f"<tr><th style='width: 14%;' title='{esc(pop_scope_overview_tip)}'>Total ATM</th><th style='width: 12%;'>{prev_meta['short']} (prev)</th>"
             f"<th style='width: 10%;'>W1</th><th style='width: 10%;'>W2</th><th style='width: 10%;'>W3</th><th style='width: 10%;'>W4</th>"
             f"<th style='width: 17%;'>Σ {curr_meta['short']}</th><th style='width: 17%;' title='Rata-rata mingguan bulan sebelumnya (Prev ÷ 4)'>Avg/Week</th></tr>"
-            f"<tr><td style='font-weight:700;' title='{esc(pop_scope_tip)}'>{total_atm:,}</td><td>{fmt_vis(val_prev, True)}</td>"
+            f"<tr><td style='font-weight:700;' title='{esc(pop_scope_overview_tip)}'>{overview_total_atm:,}</td><td>{fmt_vis(val_prev, True)}</td>"
             f"<td>{val_w1_s}</td><td>{val_w2_s}</td><td>{val_w3_s}</td><td>{val_w4_s}</td>"
             f"<td style='font-weight:700;'>{fmt_vis(val_total, True)}</td><td style='font-weight:700;'>{fmt_vis(val_avg_prev, True)}</td></tr>"
             f"<tr style='background-color:#F4F7FB;'><td colspan='2' style='font-weight:700; color:#00529C;'>TARGET PENURUNAN 20%</td>"
@@ -2248,7 +2338,13 @@ elif menu_pilihan in kategori_valid:
         )
         st.markdown(html_t1, unsafe_allow_html=True)
 
-        st.markdown(f"<div class='section-title'>{menu_pilihan} TID Risk Tiers</div>", unsafe_allow_html=True)
+        st.markdown(
+            f"<div class='section-title-row'>"
+            f"<span class='section-title' style='margin-bottom:0;'>{esc(menu_pilihan)} TID Risk Tiers</span>"
+            f"{branch_badge_simple}"
+            f"</div>",
+            unsafe_allow_html=True,
+        )
         html_t2 = (
             f"<div class='table-scroll' style='max-height: unset; overflow: visible; box-shadow: none; border: none; margin-bottom: 12px;'>"
             f"<table class='dash-table' style='border: 1px solid #E2E8F0; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);'>"
@@ -2273,7 +2369,18 @@ elif menu_pilihan in kategori_valid:
 
         # BLOK KE-3 KOLOM KIRI: Daily Follow-up (Elastic/Complain) ATAU Accordion Breakdown + Bedah TID (OUT Flm/DF Repeat)
         if current_cat in ["ELASTIC", "COMPLAIN"]:
-            st.markdown(f"<div class='section-title'>{menu_pilihan} Daily Follow-up</div>", unsafe_allow_html=True)
+            nat_fup_pill = (
+                "<span class='nat-pill' title='Ringkasan dari Summary_Monitoring_Cash bersifat agregat nasional'>Nasional</span>"
+                if is_branch_mode
+                else ""
+            )
+            st.markdown(
+                f"<div class='section-title-row'>"
+                f"<span class='section-title' style='margin-bottom:0;'>{esc(menu_pilihan)} Daily Follow-up</span>"
+                f"{nat_fup_pill}"
+                f"</div>",
+                unsafe_allow_html=True,
+            )
             html_t3_rows, table_structure = "", ""
             if current_cat == "ELASTIC":
                 if not df_followup_view.empty:
@@ -2324,8 +2431,8 @@ elif menu_pilihan in kategori_valid:
             html_breakdown = build_problem_breakdown_html(
                 title_label=f"{menu_pilihan} Breakdown by Problem Type",
                 cat_upper=current_cat,
-                df_curr_m=df_curr_m,
-                df_prev_m=df_prev_m,
+                df_curr_m=df_curr_scope,
+                df_prev_m=df_prev_scope,
                 df_master_ref=df_master,
                 active_weeks=active_weeks,
                 selected_week=selected_week,
@@ -2337,6 +2444,7 @@ elif menu_pilihan in kategori_valid:
                 prev_short=prev_meta["short"],
                 dict_slm_tgl=dict_slm_tgl,
                 dict_slm_act=dict_slm_act,
+                branch_tag=selected_branch if is_branch_mode else "",
             )
             st.markdown(html_breakdown, unsafe_allow_html=True)
 
@@ -2392,52 +2500,29 @@ elif menu_pilihan in kategori_valid:
         st.empty()
 
     with col_right:
-        # FILTER CABANG MINI (OPSI 1) -> MENYARING TOP TID & ISSUE RESOLUTION FOLLOW-UP SEREMPAK
-        branch_hit_map = df_top_branch[sort_col].to_dict() if not df_top_branch.empty else {}
-        if not df_top_branch.empty:
-            branch_opts = ["Semua Cabang"] + [b for b in df_top_branch.index.tolist() if b]
-        elif not df_top_tid.empty:
-            branch_opts = ["Semua Cabang"] + sorted([b for b in df_top_tid["Branch"].unique().tolist() if b and b != "-"])
-        else:
-            branch_opts = ["Semua Cabang"]
-
-        col_tid_title, col_tid_filter = st.columns([6.6, 3.4])
-        with col_tid_filter:
-            selected_tid_branch = st.selectbox(
-                "FilterCabangTID",
-                options=branch_opts,
-                index=0,
-                format_func=lambda b: (
-                    "Semua Cabang"
-                    if b == "Semua Cabang"
-                    else (f"{b} ({int(branch_hit_map[b])})" if b in branch_hit_map else b)
-                ),
-                key=f"tid_branch_filter_{current_cat}_{selected_period}_{selected_week}",
-                label_visibility="collapsed",
-            )
-
-        if selected_tid_branch != "Semua Cabang" and not df_top_tid.empty:
-            df_top_tid_view = df_top_tid[df_top_tid["Branch"] == selected_tid_branch]
-            filt_hits = int(df_top_tid_view[sort_col].sum())
-            filt_tids = len(df_top_tid_view)
+        # JUDUL SEJAJAR 100% DENGAN KOLOM KIRI (TANPA DROPDOWN DI DALAM KOLOM KANAN)
+        if is_branch_mode and not df_top_tid.empty:
+            filt_hits = int(df_top_tid[sort_col].sum())
+            filt_tids = len(df_top_tid)
             wk_tag = selected_week if selected_week != "TOTAL" else f"Σ {curr_meta['short']}"
-            tid_badge_html = f"<span class='filter-pill'>{esc(selected_tid_branch)} • {esc(wk_tag)}: {filt_hits} hit • {filt_tids} TID</span>"
-            slm_badge_html = f"<span class='filter-pill'>{esc(selected_tid_branch)} • {filt_tids} TID</span>"
+            tid_badge_html = f"<span class='filter-pill'>{esc(selected_branch)} • {esc(wk_tag)}: {filt_hits} hit • {filt_tids} TID</span>"
+            slm_badge_html = f"<span class='filter-pill'>{esc(selected_branch)} • {filt_tids} TID</span>"
+        elif is_branch_mode:
+            tid_badge_html = f"<span class='filter-pill'>{esc(selected_branch)}</span>"
+            slm_badge_html = f"<span class='filter-pill'>{esc(selected_branch)}</span>"
         else:
-            df_top_tid_view = df_top_tid
             tid_badge_html = ""
             slm_badge_html = ""
 
-        with col_tid_title:
-            st.markdown(
-                f"<div class='section-title-row'>"
-                f"<span class='section-title' style='margin-bottom:0;'>Top {menu_pilihan} Problem Terminal IDs</span>"
-                f"{tid_badge_html}"
-                f"</div>",
-                unsafe_allow_html=True,
-            )
+        st.markdown(
+            f"<div class='section-title-row'>"
+            f"<span class='section-title' style='margin-bottom:0;'>Top {esc(menu_pilihan)} Problem Terminal IDs</span>"
+            f"{tid_badge_html}"
+            f"</div>",
+            unsafe_allow_html=True,
+        )
 
-        if not df_top_tid_view.empty:
+        if not df_top_tid.empty:
             html_t4_rows = "".join([
                 f"<tr><td>{i}</td><td style='font-weight:600;'>{esc(tid)}</td>"
                 f"<td style='text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:130px;' title='{esc(row['Location'])}'>{esc(row['Location'])}</td>"
@@ -2446,7 +2531,7 @@ elif menu_pilihan in kategori_valid:
                 f"<td>{fmt_vis(row['W1'], show_w1)}</td><td>{fmt_vis(row['W2'], show_w2)}</td>"
                 f"<td>{fmt_vis(row['W3'], show_w3)}</td><td>{fmt_vis(row['W4'], show_w4)}</td>"
                 f"<td style='font-weight:600;'>{fmt_vis(row['TOTAL'], True)}</td></tr>"
-                for i, (tid, row) in enumerate(df_top_tid_view.iterrows(), 1)
+                for i, (tid, row) in enumerate(df_top_tid.iterrows(), 1)
             ])
         else:
             html_t4_rows = "<tr><td colspan='10'>No Data Available</td></tr>"
@@ -2461,18 +2546,18 @@ elif menu_pilihan in kategori_valid:
 
         st.markdown(
             f"<div class='section-title-row'>"
-            f"<span class='section-title' style='margin-bottom:0;'>{menu_pilihan} Issue Resolution Follow-up</span>"
+            f"<span class='section-title' style='margin-bottom:0;'>{esc(menu_pilihan)} Issue Resolution Follow-up</span>"
             f"{slm_badge_html}"
             f"</div>",
             unsafe_allow_html=True,
         )
-        if not df_top_tid_view.empty:
+        if not df_top_tid.empty:
             html_t5_rows = "".join([
                 f"<tr><td>{i}</td><td style='font-weight:600;'>{esc(tid)}</td>"
-                f"<td style='text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:130px;' title='{esc(df_top_tid_view.loc[tid, 'Location'])}'>{esc(df_top_tid_view.loc[tid, 'Location'])}</td>"
+                f"<td style='text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:130px;' title='{esc(df_top_tid.loc[tid, 'Location'])}'>{esc(df_top_tid.loc[tid, 'Location'])}</td>"
                 f"<td style='text-align:left;'>{esc(dict_slm_tgl.get(tid, '-'))}</td>"
                 f"<td style='text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:150px;' title='{esc(dict_slm_act.get(tid, 'Belum ada log visit teknisi terbaru'))}'>{esc(dict_slm_act.get(tid, 'Belum ada log visit teknisi terbaru'))}</td></tr>"
-                for i, tid in enumerate(df_top_tid_view.index, 1)
+                for i, tid in enumerate(df_top_tid.index, 1)
             ])
         else:
             html_t5_rows = "<tr><td colspan='5'>No Data</td></tr>"
@@ -2485,10 +2570,17 @@ elif menu_pilihan in kategori_valid:
             unsafe_allow_html=True,
         )
 
-        # TOP PROBLEM BRANCHES + MINI SWITCH (VOLUME | RASIO) & KOLOM RATIO PER WEEK TERPILIH
+        # TOP PROBLEM BRANCHES (TETAP NASIONAL SEBAGAI BENCHMARK + HIGHLIGHT CABANG AKTIF)
         col_b_title, col_b_switch = st.columns([6.8, 3.2])
         with col_b_title:
-            st.markdown(f"<div class='section-title'>Top {menu_pilihan} Problem Branches</div>", unsafe_allow_html=True)
+            nat_br_pill = "<span class='nat-pill'>Benchmark Nasional</span>" if is_branch_mode else ""
+            st.markdown(
+                f"<div class='section-title-row'>"
+                f"<span class='section-title' style='margin-bottom:0;'>Top {esc(menu_pilihan)} Problem Branches</span>"
+                f"{nat_br_pill}"
+                f"</div>",
+                unsafe_allow_html=True,
+            )
         with col_b_switch:
             branch_sort_mode = st.radio(
                 "SortBranch",
@@ -2580,12 +2672,12 @@ elif menu_pilihan in kategori_valid:
                 )
             )
             fig.update_layout(
-                margin=dict(l=12, r=12, t=24, b=8),
-                legend=dict(orientation="h", yanchor="bottom", y=1.04, xanchor="center", x=0.5),
+                margin=dict(l=12, r=12, t=22, b=6),
+                legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="center", x=0.5),
                 xaxis=dict(showgrid=False, tickfont=dict(size=10, color="#334155")),
                 yaxis=dict(showgrid=True, range=[0, max_y * 1.45], tickfont=dict(size=9.5, color="#64748B")),
                 plot_bgcolor="rgba(0,0,0,0)",
-                height=128,
+                height=112,
             )
             st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
 
@@ -2593,29 +2685,33 @@ elif menu_pilihan in kategori_valid:
         ratio_hdr_tip = f"Rasio per ATM kelolaan ({sort_col} ÷ TID Count) | Avg Nasional: {nat_avg_ratio:.2f}"
 
         if not df_top_branch.empty:
-            html_t6_rows = "".join([
-                f"<tr>"
-                f"<td>{i}</td>"
-                f"<td>{int(row['TID_COUNT']) if row['TID_COUNT'] > 0 else ''}</td>"
-                f"<td style='text-align:left; font-weight:600;'>{esc(branch)}</td>"
-                f"<td>{fmt_vis(row['PREV'], True)}</td>"
-                f"<td>{fmt_vis(row['W1'], show_w1)}</td>"
-                f"<td>{fmt_vis(row['W2'], show_w2)}</td>"
-                f"<td>{fmt_vis(row['W3'], show_w3)}</td>"
-                f"<td>{fmt_vis(row['W4'], show_w4)}</td>"
-                f"<td style='font-weight:600;'>{fmt_vis(row['TOTAL'], True)}</td>"
-                f"<td>{format_ratio_badge(row[sort_col], row['TID_COUNT'], nat_avg_ratio)}</td>"
-                f"</tr>"
-                for i, (branch, row) in enumerate(df_top_branch.iterrows(), 1)
-            ])
+            html_t6_rows = ""
+            for i, (branch, row) in enumerate(df_top_branch.iterrows(), 1):
+                is_sel_row = is_branch_mode and (str(branch).strip().upper() == selected_branch)
+                row_cls = " class='branch-selected'" if is_sel_row else ""
+                br_color = " color: #C2410C; font-weight: 700;" if is_sel_row else " font-weight: 600;"
+                html_t6_rows += (
+                    f"<tr{row_cls}>"
+                    f"<td>{i}</td>"
+                    f"<td>{int(row['TID_COUNT']) if row['TID_COUNT'] > 0 else ''}</td>"
+                    f"<td style='text-align:left;{br_color}'>{esc(branch)}</td>"
+                    f"<td>{fmt_vis(row['PREV'], True)}</td>"
+                    f"<td>{fmt_vis(row['W1'], show_w1)}</td>"
+                    f"<td>{fmt_vis(row['W2'], show_w2)}</td>"
+                    f"<td>{fmt_vis(row['W3'], show_w3)}</td>"
+                    f"<td>{fmt_vis(row['W4'], show_w4)}</td>"
+                    f"<td style='font-weight:600;'>{fmt_vis(row['TOTAL'], True)}</td>"
+                    f"<td>{format_ratio_badge(row[sort_col], row['TID_COUNT'], nat_avg_ratio)}</td>"
+                    f"</tr>"
+                )
         else:
             html_t6_rows = "<tr><td colspan='10'>No Data Available</td></tr>"
 
         st.markdown(
-            f"<div class='table-scroll' style='margin-top:-5px;'><table class='dash-table'>"
+            f"<div class='table-scroll' style='margin-top:-6px;'><table class='dash-table'>"
             f"<tr>"
             f"<th style='width:5%;'>No</th>"
-            f"<th style='width:10%;' title='{esc(pop_scope_tip)}'>TID Count</th>"
+            f"<th style='width:10%;' title='{esc(pop_scope_branch_tip)}'>TID Count</th>"
             f"<th style='text-align:left; width:21%;'>Branch_Name</th>"
             f"<th>{prev_meta['short']}</th><th>W1</th><th>W2</th><th>W3</th><th>W4</th>"
             f"<th>Σ {curr_meta['short']}</th>"
