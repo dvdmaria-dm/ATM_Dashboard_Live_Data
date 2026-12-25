@@ -3,12 +3,12 @@ import streamlit.components.v1 as components
 
 
 def inject_corporate_css():
-    """Tema Corporate Executive V14.2 (selaras dengan GAS Web App V14):
-    - Sikat lahan kosong paling atas (header display:none + padding-top 0.45rem)
-    - Puncak tabel kiri & kanan sejajar lurus (rapatkan gap vertikal stVerticalBlock)
-    - Gaya B: tombol 🔍 Bedah Tier, 📅 Kronologi, & switch Volume|Rasio mentok rata kanan
-    - Sapu bersih bulatan radio (○ / ●) di Streamlit 1.52+ lintas level DOM
-    - Tombol Refresh 🔄 sejajar penuh 38px + scrollbar polos tanpa panah
+    """Tema Corporate Executive V14.3 (Fix Clean Alignment — Zero Overlap):
+    - Hapus total selector :has(...) yang bocor ke kolom luar (fix DF Repeat, OUT Flm & MRI)
+    - Netralkan margin-bottom: -1rem bawaan stMarkdown Streamlit agar judul & label tidak ketindih
+    - Naikkan max-height .table-scroll ke 172px agar 5 baris Top Problem tampil utuh
+    - Pertahankan 100% hasil bersih V14.2: tanpa bulatan radio, tanpa lahan kosong atas,
+      tombol Refresh sejajar 36px, & tombol Gaya B mentok rata kanan
     """
     st.markdown(
         """
@@ -42,7 +42,7 @@ def inject_corporate_css():
 
             .block-container {
                 padding-top: 0.45rem !important;
-                padding-bottom: 0.25rem !important;
+                padding-bottom: 0.35rem !important;
                 padding-left: 1.5rem !important;
                 padding-right: 1.5rem !important;
                 max-width: 100% !important;
@@ -50,12 +50,23 @@ def inject_corporate_css():
                 font-family: 'Inter', 'Segoe UI', -apple-system, sans-serif;
             }
 
-            /* RAPATKAN JARAK VERTIKAL BAWAAN STREAMLIT AGAR KIRI & KANAN SEJAJAR + MUAT 1 LAYAR */
+            /* RAPATKAN GAP VERTIKAL & NETRALKAN MARGIN NEGATIF BAWAAN stMarkdown (ANTI-TINDIH) */
             .block-container div[data-testid="stVerticalBlock"] {
-                gap: 0.32rem !important;
+                gap: 0.35rem !important;
             }
             div[role="dialog"] div[data-testid="stVerticalBlock"] {
                 gap: 0.55rem !important;
+            }
+            .block-container div[data-testid="stMarkdown"],
+            .block-container div[data-testid="stMarkdownContainer"] {
+                margin-top: 0px !important;
+                margin-bottom: 0px !important;
+                padding-top: 0px !important;
+                padding-bottom: 0px !important;
+            }
+            .block-container div[data-testid="stMarkdownContainer"] > p {
+                margin-top: 0px !important;
+                margin-bottom: 0px !important;
             }
 
             /* HILANGKAN GARIS & PANAH SCROLLBAR (TETAP LICIN DI-SCROLL) */
@@ -77,13 +88,13 @@ def inject_corporate_css():
 
             /* ==================== TABEL CORPORATE EXECUTIVE ==================== */
             .table-scroll {
-                max-height: 150px;
+                max-height: 172px;
                 overflow-y: auto;
                 overflow-x: auto;
                 border-radius: 7px;
                 border: 1px solid var(--border);
                 box-shadow: 0 2px 8px rgba(7, 29, 59, 0.05);
-                margin-bottom: 6px;
+                margin-bottom: 4px;
                 background-color: #FFFFFF;
             }
 
@@ -110,7 +121,7 @@ def inject_corporate_css():
                 z-index: 10;
             }
             .dash-table td {
-                padding: 4.2px 3.5px;
+                padding: 4.3px 3.5px;
                 border-bottom: 1px solid var(--border-soft);
                 color: var(--text-main);
             }
@@ -174,22 +185,13 @@ def inject_corporate_css():
                 font-size: 12px;
                 font-weight: 800;
                 color: var(--bri-navy);
-                margin-bottom: 2px;
+                margin-bottom: 0px;
                 margin-top: 0px;
                 border-left: 3.5px solid var(--bri-orange);
                 padding-left: 7px;
                 line-height: 1.25;
                 letter-spacing: 0.1px;
                 white-space: nowrap;
-            }
-
-            /* Samakan tinggi blok st.columns judul dengan .section-title-row (24px persis) */
-            div[data-testid="stHorizontalBlock"]:has([class*="st-key-btn_trigger_"]),
-            div[data-testid="stHorizontalBlock"]:has(div[role="radiogroup"][aria-label="SortBranch"]) {
-                min-height: 24px !important;
-                align-items: center !important;
-                margin-top: 0px !important;
-                margin-bottom: 0px !important;
             }
 
             .filter-pill {
@@ -268,7 +270,7 @@ def inject_corporate_css():
 
             /* ==================== NESTED ACCORDION BREAKDOWN (0 ms TANPA RERUN) ==================== */
             details.breakdown-acc {
-                margin-bottom: 6px;
+                margin-bottom: 4px;
                 border-radius: 7px;
                 border: 1px solid var(--border);
                 background-color: #FFFFFF;
@@ -523,9 +525,10 @@ def inject_corporate_css():
                 color: var(--bri-navy);
                 margin-bottom: 2px;
                 margin-top: 2px;
+                line-height: 1.3;
             }
 
-            /* ==================== CONTROLS TOP BAR & TOMBOL PEMICU (GAYA B: MENTOK KANAN) ==================== */
+            /* ==================== CONTROLS TOP BAR & TOMBOL PEMICU (GAYA B — ANTI-BOCOR) ==================== */
             div[data-baseweb="select"] > div {
                 font-size: 11.5px !important;
                 font-weight: 600 !important;
@@ -559,10 +562,10 @@ def inject_corporate_css():
 
             /* Khusus Tombol Refresh atas sejajar penuh 36px dengan dropdown & Fullscreen */
             div[data-testid="stElementContainer"].st-key-btn_top_refresh,
-            div[data-testid="stElementContainer"].st-key-btn_top_refresh div[data-testid="stButton"] {
+            div[data-testid="stElementContainer"].st-key-btn_top_refresh > div[data-testid="stButton"] {
                 width: 100% !important;
             }
-            div[data-testid="stElementContainer"].st-key-btn_top_refresh div[data-testid="stButton"] button {
+            div[data-testid="stElementContainer"].st-key-btn_top_refresh > div[data-testid="stButton"] button {
                 width: 100% !important;
                 min-height: 36px !important;
                 height: 36px !important;
@@ -574,28 +577,24 @@ def inject_corporate_css():
                 line-height: 1 !important;
             }
 
-            /* GAYA B: Paksa tombol 🔍 Bedah Tier & 📅 Kronologi MENTOK RATA KANAN sejajar 24px */
-            div[data-testid="stColumn"]:has([class*="st-key-btn_trigger_"]) div[data-testid="stVerticalBlock"] {
-                width: 100% !important;
-                align-items: flex-end !important;
-            }
+            /* GAYA B: Hanya target stElementContainer tombol sendiri (NOL bocor ke kolom utama) */
             div[data-testid="stElementContainer"][class*="st-key-btn_trigger_"] {
                 width: 100% !important;
                 display: flex !important;
                 justify-content: flex-end !important;
+                align-items: center !important;
                 margin: 0px !important;
                 padding: 0px !important;
                 height: 24px !important;
-                align-items: center !important;
             }
-            div[data-testid="stElementContainer"][class*="st-key-btn_trigger_"] div[data-testid="stButton"] {
+            div[data-testid="stElementContainer"][class*="st-key-btn_trigger_"] > div[data-testid="stButton"] {
                 width: 100% !important;
                 display: flex !important;
                 justify-content: flex-end !important;
                 align-items: center !important;
                 height: 24px !important;
             }
-            div[data-testid="stElementContainer"][class*="st-key-btn_trigger_"] div[data-testid="stButton"] button {
+            div[data-testid="stElementContainer"][class*="st-key-btn_trigger_"] > div[data-testid="stButton"] button {
                 width: auto !important;
                 margin-left: auto !important;
                 min-height: 22px !important;
@@ -611,13 +610,13 @@ def inject_corporate_css():
                 white-space: nowrap !important;
                 box-shadow: none !important;
             }
-            div[data-testid="stElementContainer"][class*="st-key-btn_trigger_"] div[data-testid="stButton"] button p {
+            div[data-testid="stElementContainer"][class*="st-key-btn_trigger_"] > div[data-testid="stButton"] button p {
                 font-size: 9.8px !important;
                 font-weight: 700 !important;
                 margin: 0px !important;
                 line-height: 1 !important;
             }
-            div[data-testid="stElementContainer"][class*="st-key-btn_trigger_"] div[data-testid="stButton"] button:hover {
+            div[data-testid="stElementContainer"][class*="st-key-btn_trigger_"] > div[data-testid="stButton"] button:hover {
                 background-color: var(--bri-navy) !important;
                 border-color: var(--bri-navy) !important;
                 color: #FFFFFF !important;
@@ -700,12 +699,8 @@ def inject_corporate_css():
                 color: #FFFFFF !important;
             }
 
-            /* Mini Switch Segmented Pill (SortBranch mentok rata kanan & Radio di dalam Dialog) */
-            div[data-testid="stColumn"]:has(div[role="radiogroup"][aria-label="SortBranch"]) div[data-testid="stVerticalBlock"] {
-                width: 100% !important;
-                align-items: flex-end !important;
-            }
-            div[data-testid="stElementContainer"]:has(div[role="radiogroup"][aria-label="SortBranch"]) {
+            /* Mini Switch Segmented Pill (SortBranch mentok kanan, direct-child saja — anti-bocor) */
+            div[data-testid="stElementContainer"]:has(> div[data-testid="stRadio"] div[role="radiogroup"][aria-label="SortBranch"]) {
                 width: 100% !important;
                 display: flex !important;
                 justify-content: flex-end !important;
@@ -716,6 +711,7 @@ def inject_corporate_css():
             div[data-testid="stRadio"]:has(div[role="radiogroup"][aria-label="SortBranch"]) {
                 display: flex !important;
                 justify-content: flex-end !important;
+                align-items: center !important;
                 width: 100% !important;
             }
             div[data-testid="stRadio"] div[role="radiogroup"][aria-label="SortBranch"],
@@ -733,7 +729,7 @@ def inject_corporate_css():
             div[data-testid="stRadio"] div[role="radiogroup"][aria-label="SortBranch"] label,
             div[role="dialog"] div[data-testid="stRadio"] div[role="radiogroup"] label {
                 background-color: transparent !important;
-                padding: 2.5px 10px !important;
+                padding: 2px 10px !important;
                 border-radius: 4px !important;
                 border: none !important;
                 border-bottom: none !important;
@@ -997,12 +993,11 @@ def inject_corporate_css():
                 border: 1px solid var(--border) !important;
                 box-shadow: 0 2px 8px rgba(7, 29, 59, 0.04) !important;
             }
-            div[data-testid="stForm"] div[data-testid="stElementContainer"]:has(div[data-testid="stFormSubmitButton"]),
-            div[data-testid="stForm"] div.element-container:has(div[data-testid="stFormSubmitButton"]) {
+            div[data-testid="stForm"] div[data-testid="stElementContainer"]:has(> div[data-testid="stFormSubmitButton"]) {
                 width: 100% !important;
                 display: flex !important;
                 justify-content: flex-end !important;
-                margin-top: -6px !important;
+                margin-top: 0px !important;
                 margin-bottom: 0px !important;
             }
             div[data-testid="stFormSubmitButton"] {
@@ -1050,7 +1045,7 @@ def inject_corporate_css():
                 display: flex;
                 align-items: center;
                 justify-content: space-between;
-                margin-bottom: 4px;
+                margin-bottom: 2px;
                 margin-top: 0px;
             }
             .info-ticker-container {
