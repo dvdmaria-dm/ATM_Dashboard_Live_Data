@@ -1580,12 +1580,19 @@ def load_sync_log():
 @st.cache_data(ttl=900, show_spinner=False)
 def load_status_garansi_populations():
     """
-    Hitung otomatis 3 set populasi resmi dari tab Status Garansi (1x tarikan, 100% apple-to-apple Rev 2.6):
-      - 'cro'       : Status Garansi == 'NON GARANSI - CRO' -> Elastic & Complain (536 ATM)
+    Hitung otomatis 3 set populasi resmi + himpunan TID dari tab Status Garansi (1x tarikan, sinkron Rev 2.7):
+      - 'cro'       : Status Garansi == 'NON GARANSI - CRO' -> Elastic, Complain & saring silang MRI (536 ATM)
       - 'df_repeat' : Status Garansi == 'NON GARANSI - CRO' AND Jenis == 'TID NON ECP' AND ech == 'ATM' -> DF Repeat (470 ATM)
       - 'out_flm'   : Jenis == 'TID NON ECP' AND ech == 'ATM' (Garansi & Non Garansi) -> OUT Flm (608 ATM)
     """
-    empty_res = {"cro": (0, {}), "df_repeat": (0, {}), "out_flm": (0, {})}
+    empty_res = {
+        "cro": (0, {}),
+        "df_repeat": (0, {}),
+        "out_flm": (0, {}),
+        "cro_tids": set(),
+        "df_repeat_tids": set(),
+        "out_flm_tids": set(),
+    }
     df_g = load_data_gspread(MASTER_V2_SS_ID, "Status Garansi")
     if df_g.empty or "PENGELOLA_CPC" not in df_g.columns:
         return empty_res
@@ -1595,12 +1602,15 @@ def load_status_garansi_populations():
 
     def summarize_subset(df_sub):
         if df_sub.empty:
-            return 0, {}
+            return 0, {}, set()
         if "TID" in df_sub.columns:
             df_sub = df_sub[df_sub["TID"] != ""].drop_duplicates(subset=["TID"], keep="first")
+            tid_set = set(df_sub["TID"].tolist())
+        else:
+            tid_set = set()
         tot = int(len(df_sub))
         br_counts = df_sub[df_sub["CABANG_CLEAN"] != ""].groupby("CABANG_CLEAN").size().to_dict()
-        return tot, {k: int(v) for k, v in br_counts.items()}
+        return tot, {k: int(v) for k, v in br_counts.items()}, tid_set
 
     has_status = "STATUS GARANSI" in df_g.columns
     has_portal_cols = ("JENIS" in df_g.columns) and ("ECH" in df_g.columns)
@@ -1617,35 +1627,40 @@ def load_status_garansi_populations():
         else pd.Series(False, index=df_g.index)
     )
 
-    cro_res = summarize_subset(df_g[is_cro]) if has_status else (0, {})
+    cro_tot, cro_br, cro_tids = summarize_subset(df_g[is_cro]) if has_status else (0, {}, set())
     if has_portal_cols:
-        out_flm_res = summarize_subset(df_g[is_non_ecp_atm])
-        df_repeat_res = summarize_subset(df_g[is_cro & is_non_ecp_atm]) if has_status else out_flm_res
+        out_tot, out_br, out_tids = summarize_subset(df_g[is_non_ecp_atm])
+        if has_status:
+            df_tot, df_br, df_tids = summarize_subset(df_g[is_cro & is_non_ecp_atm])
+        else:
+            df_tot, df_br, df_tids = out_tot, out_br, out_tids
     else:
-        out_flm_res = cro_res
-        df_repeat_res = cro_res
+        out_tot, out_br, out_tids = cro_tot, cro_br, cro_tids
+        df_tot, df_br, df_tids = cro_tot, cro_br, cro_tids
 
     return {
-        "cro": cro_res,
-        "df_repeat": df_repeat_res,
-        "out_flm": out_flm_res,
+        "cro": (cro_tot, cro_br),
+        "df_repeat": (df_tot, df_br),
+        "out_flm": (out_tot, out_br),
+        "cro_tids": cro_tids,
+        "df_repeat_tids": df_tids,
+        "out_flm_tids": out_tids,
     }
 
 
 @st.cache_data(ttl=900, show_spinner=False)
-def load_ref_mri_tids():
-    """Hitung populasi & himpunan TID resmi MRI2026 dari tab Ref_Status_Project."""
+def load_ref_mri_tids_raw():
+    """Tarik himpunan TID mentah MRI2026 dari tab Ref_Status_Project (sebelum saring silang Non Garansi - CRO)."""
     df_ref = load_data_gspread(MASTER_V2_SS_ID, "Ref_Status_Project")
     if df_ref.empty or "TID" not in df_ref.columns:
-        return 0, set()
+        return set()
 
     df_ref = df_ref[df_ref["TID"] != ""].copy()
     if "STATUS PROJECT" in df_ref.columns:
         df_ref["SP_NORM"] = df_ref["STATUS PROJECT"].astype(str).str.strip().str.upper().str.replace(r"\s+", "", regex=True)
         df_ref = df_ref[df_ref["SP_NORM"] == MRI_STATUS_VALUE]
 
-    mri_set = set(df_ref["TID"].unique().tolist())
-    return len(mri_set), mri_set
+    return set(df_ref["TID"].unique().tolist())
 
 
 @st.cache_data(ttl=900, show_spinner=False)
@@ -1965,16 +1980,35 @@ if menu_pilihan == "Home":
     )
 
 # ==========================================
-# 8. HALAMAN ⭐ MRI PROJECT (DARI AIMS_Master_V2 + Ref_Status_Project)
+# 8. HALAMAN ⭐ MRI PROJECT (SARING SILANG KETAT KE NON GARANSI - CRO)
 # ==========================================
 elif menu_pilihan == "⭐ MRI PROJECT":
-    total_atm_mri, mri_tid_set = load_ref_mri_tids()
+    pop_all_mri = load_status_garansi_populations()
+    cro_tid_set = pop_all_mri["cro_tids"]
+    mri_raw_set = load_ref_mri_tids_raw()
+
+    if cro_tid_set:
+        mri_tid_set = mri_raw_set.intersection(cro_tid_set)
+        mri_excluded_count = len(mri_raw_set - cro_tid_set)
+        mri_pop_tip = (
+            f"Populasi MRI2026 tersaring Non Garansi - CRO: {len(mri_tid_set)} ATM "
+            f"(Ref_Status_Project: {len(mri_raw_set)} TID"
+            + (f", {mri_excluded_count} TID non-CRO disaring" if mri_excluded_count > 0 else ", 100% cocok")
+            + ")"
+        )
+    else:
+        mri_tid_set = mri_raw_set
+        mri_pop_tip = f"Populasi MRI2026 (Ref_Status_Project: {len(mri_tid_set)} ATM)"
+
+    total_atm_mri = len(mri_tid_set)
     dict_slm_tgl, dict_slm_act = load_slm_visit_log()
 
     if df_master.empty:
         st.warning("Bah! Data AIMS_Master_V2 kosong. Periksa koneksi ke AIMS_MASTER_V2_DB!")
     else:
         mask_mri = (df_master["STATUS_PROJECT_NORM"] == MRI_STATUS_VALUE) | (df_master["TID"].isin(mri_tid_set))
+        if cro_tid_set:
+            mask_mri = mask_mri & (df_master["TID"].isin(cro_tid_set))
         df_mri_base = df_master[mask_mri].copy()
 
         def calculate_mri_metrics(category_name):
@@ -2068,10 +2102,10 @@ elif menu_pilihan == "⭐ MRI PROJECT":
                 s = mri_data["summary"]
                 html_sum = (
                     f"<div class='table-scroll' style='max-height:unset;'><table class='dash-table'>"
-                    f"<tr><th style='width: 18%;'>TOTAL ATM</th><th style='width: 16%;'>{prev_lbl}</th>"
+                    f"<tr><th style='width: 18%;' title='{esc(mri_pop_tip)}'>TOTAL ATM</th><th style='width: 16%;'>{prev_lbl}</th>"
                     f"<th style='width: 12%;'>W1</th><th style='width: 12%;'>W2</th><th style='width: 12%;'>W3</th><th style='width: 12%;'>W4</th>"
                     f"<th style='width: 18%;'>{curr_lbl}</th></tr>"
-                    f"<tr><td style='font-weight:700;'>{s[0]}</td><td>{fmt_vis(s[1])}</td>"
+                    f"<tr><td style='font-weight:700;' title='{esc(mri_pop_tip)}'>{s[0]}</td><td>{fmt_vis(s[1])}</td>"
                     f"<td>{fmt_vis(s[2], show_w1)}</td><td>{fmt_vis(s[3], show_w2)}</td><td>{fmt_vis(s[4], show_w3)}</td><td>{fmt_vis(s[5], show_w4)}</td>"
                     f"<td style='font-weight:700;'>{fmt_vis(s[6])}</td></tr></table></div>"
                 )
@@ -2153,7 +2187,7 @@ elif menu_pilihan in kategori_valid:
     sort_col = "TOTAL" if selected_week == "TOTAL" else selected_week
     is_branch_mode = selected_branch != "Semua Cabang"
 
-    # Pilih populasi kelolaan 100% apple-to-apple per kategori (sinkron Rev 2.6)
+    # Pilih populasi kelolaan 100% apple-to-apple per kategori (sinkron Rev 2.7)
     if current_cat == "OUT FLM":
         total_atm_nat, dict_kelolaan = pop_all["out_flm"]
         pop_scope_base = "TID NON ECP + ATM (Garansi & Non Garansi)"
