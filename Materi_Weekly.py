@@ -410,7 +410,6 @@ def normalize_master_v2(df_raw):
     )
     df["JUMLAH_COMPLAIN"] = pd.to_numeric(df["JUMLAH_COMPLAIN"], errors="coerce").fillna(0)
 
-    # Ekstrak Jam Capture (HH:MM) + flag Jam Malam (21:00-06:00 WIB)
     time_pairs = [extract_time_info(v) for v in df["WAKTU INSERT"]]
     df["TIME_HHMM"] = [tp[1] for tp in time_pairs]
     df["IS_NIGHT"] = [1 if (tp[0] is not None and (tp[0] >= 21 or tp[0] <= 6)) else 0 for tp in time_pairs]
@@ -420,7 +419,6 @@ def normalize_master_v2(df_raw):
         for p, t, b in zip(df["PERIODE"], df["TANGGAL"], df["BULAN"])
     ]
 
-    # Ekstrak Hari ke- (1..31) & Week bersih
     day_nums = []
     weeks_clean = []
     for wk_raw, tgl_raw, ins_raw in zip(df["WEEK"], df["TANGGAL"], df["WAKTU INSERT"]):
@@ -741,7 +739,8 @@ available_periods = (
 period_label_map = {pk: parse_period_meta(pk)["label"] for pk in available_periods}
 
 col_nav, col_branch_top, col_filter1, col_filter2, col_refresh, col_fs = st.columns(
-    [5.35, 1.45, 1.25, 0.70, 0.42, 0.83]
+    [5.35, 1.45, 1.25, 0.70, 0.42, 0.83],
+    vertical_alignment="center",
 )
 
 with col_nav:
@@ -1062,7 +1061,7 @@ elif menu_pilihan == "⭐ MRI PROJECT":
 
                 df_top = mri_data["top_tid"]
                 df_all_mri_tid = mri_data["all_tid"]
-                c_mt, c_mb = st.columns([7.5, 2.5])
+                c_mt, c_mb = st.columns([7.5, 2.5], vertical_alignment="center")
                 with c_mt:
                     st.markdown(
                         f"<div class='section-title-row'><span class='section-title' style='margin-bottom:0;'>Top {title_label} Problem Terminal IDs</span></div>",
@@ -1138,7 +1137,7 @@ elif menu_pilihan == "⭐ MRI PROJECT":
         render_mri_column(col_mri_right, "DF Repeat", mri_dfrepeat)
 
 # ==========================================
-# 8. HALAMAN HIGHLIGHT 4 KATEGORI UTAMA (V14 CORPORATE)
+# 8. HALAMAN HIGHLIGHT 4 KATEGORI UTAMA (V14.1 CORPORATE)
 # ==========================================
 elif menu_pilihan in kategori_valid:
     dict_slm_tgl, dict_slm_act = load_slm_visit_log()
@@ -1335,8 +1334,8 @@ elif menu_pilihan in kategori_valid:
         )
         st.markdown(html_t1, unsafe_allow_html=True)
 
-        # TID RISK TIERS + UNIK TID PILL + TOMBOL MINI 🔍 BEDAH TIER
-        c_rt_title, c_rt_btn = st.columns([7.8, 2.2])
+        # TID RISK TIERS + UNIK TID PILL + TOMBOL MINI 🔍 BEDAH TIER (GAYA B: MENTOK KANAN)
+        c_rt_title, c_rt_btn = st.columns([7.8, 2.2], vertical_alignment="center")
         with c_rt_title:
             st.markdown(
                 f"<div class='section-title-row'>"
@@ -1528,8 +1527,8 @@ elif menu_pilihan in kategori_valid:
             tid_badge_html = ""
             slm_badge_html = ""
 
-        # TOP PROBLEM TERMINAL IDs + TOMBOL MINI 📅 KRONOLOGI
-        c_tt_title, c_tt_btn = st.columns([7.8, 2.2])
+        # TOP PROBLEM TERMINAL IDs + TOMBOL MINI 📅 KRONOLOGI (GAYA B: MENTOK KANAN)
+        c_tt_title, c_tt_btn = st.columns([7.8, 2.2], vertical_alignment="center")
         with c_tt_title:
             st.markdown(
                 f"<div class='section-title-row'>"
@@ -1604,8 +1603,8 @@ elif menu_pilihan in kategori_valid:
             unsafe_allow_html=True,
         )
 
-        # TOP PROBLEM BRANCHES (BENCHMARK NASIONAL + GRAFIK CORPORATE ANTI-MEPET)
-        col_b_title, col_b_switch = st.columns([6.8, 3.2])
+        # TOP PROBLEM BRANCHES (BENCHMARK NASIONAL + GRAFIK CORPORATE 160px LINEAR)
+        col_b_title, col_b_switch = st.columns([6.8, 3.2], vertical_alignment="center")
         with col_b_title:
             nat_br_pill = "<span class='nat-pill'>Benchmark Nasional</span>" if is_branch_mode else ""
             st.markdown(
@@ -1683,10 +1682,10 @@ elif menu_pilihan in kategori_valid:
                     name=lbl_p_name,
                     text=text_p,
                     textposition=pos_p,
-                    textfont=dict(size=9.5, color="#475569"),
+                    textfont=dict(size=10, color="#475569"),
                     cliponaxis=False,
-                    line=dict(color="#64748B", width=2, shape="spline"),
-                    marker=dict(size=7, color="#FFFFFF", line=dict(color="#64748B", width=2)),
+                    line=dict(color="#64748B", width=2, shape="linear"),
+                    marker=dict(size=7.5, color="#FFFFFF", line=dict(color="#64748B", width=2)),
                 )
             )
             fig.add_trace(
@@ -1697,30 +1696,38 @@ elif menu_pilihan in kategori_valid:
                     name=lbl_c_name,
                     text=text_c,
                     textposition=pos_c,
-                    textfont=dict(size=10, color="#B44A10"),
+                    textfont=dict(size=10.5, color="#B44A10"),
                     cliponaxis=False,
-                    line=dict(color="#E86A1F", width=2.8, shape="spline"),
-                    marker=dict(size=8, color="#FFFFFF", line=dict(color="#E86A1F", width=2.4)),
+                    line=dict(color="#E86A1F", width=2.8, shape="linear"),
+                    marker=dict(size=8.5, color="#FFFFFF", line=dict(color="#E86A1F", width=2.4)),
                 )
             )
             fig.update_layout(
-                margin=dict(l=14, r=18, t=22, b=6),
-                legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="center", x=0.5, font=dict(size=10)),
+                margin=dict(l=16, r=20, t=26, b=8),
+                legend=dict(
+                    orientation="h",
+                    yanchor="bottom",
+                    y=1.02,
+                    xanchor="center",
+                    x=0.5,
+                    font=dict(size=10.5, color="#334155"),
+                ),
                 xaxis=dict(
                     showgrid=False,
                     range=[-0.45, max(len(x_labels) - 0.55, 0.55)],
-                    tickfont=dict(size=10, color="#0F2238"),
+                    tickfont=dict(size=10.5, color="#0F2238"),
                 ),
                 yaxis=dict(
                     showgrid=True,
                     gridcolor="#E8EEF5",
                     zeroline=False,
-                    range=[0, max_y * 1.45],
-                    tickfont=dict(size=9.5, color="#64748B"),
+                    nticks=4,
+                    range=[0, max_y * 1.42],
+                    tickfont=dict(size=10, color="#64748B"),
                 ),
                 plot_bgcolor="rgba(0,0,0,0)",
                 paper_bgcolor="rgba(0,0,0,0)",
-                height=115,
+                height=160,
             )
             st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
 
