@@ -3,11 +3,12 @@ import streamlit.components.v1 as components
 
 
 def inject_corporate_css():
-    """Tema Corporate Executive V14 (selaras dengan GAS Web App V14):
+    """Tema Corporate Executive V14.1 (selaras dengan GAS Web App V14):
     - Palet Corporate Navy (#0B2E59), Orange Aksen (#E86A1F), Soft Champagne (#FDF6E3)
+    - Fix Streamlit 1.52.2: hapus total bulatan radio (Nav, SortBranch, Logistic, Dialog)
+    - Gaya B: tombol 🔍 Bedah Tier, 📅 Kronologi, & switch Volume|Rasio mentok rata kanan
+    - Tombol Refresh 🔄 sejajar penuh tinggi 38px dengan dropdown & Fullscreen
     - Scrollbar polos tanpa garis & panah (tetap mulus di-scroll)
-    - Tombol pemicu mini (🔍 Bedah Tier & 📅 Kronologi) + pop-up @st.dialog
-    - Nested <details> Breakdown (Tipe Problem -> Ranking Cabang -> Daftar TID)
     """
     st.markdown(
         """
@@ -144,7 +145,7 @@ def inject_corporate_css():
                 flex-wrap: nowrap;
                 margin-bottom: 4px;
                 margin-top: 0px;
-                min-height: 20px;
+                min-height: 22px;
             }
             .section-title-left {
                 display: flex;
@@ -311,7 +312,6 @@ def inject_corporate_css():
                 justify-content: space-between;
             }
 
-            /* Level 2: Per Tipe Problem (CO DF, CO, DF, ...) */
             details.prob-drill {
                 border-bottom: 1px solid var(--border-soft);
                 background-color: #FFFFFF;
@@ -375,7 +375,6 @@ def inject_corporate_css():
                 color: var(--bri-orange);
             }
 
-            /* Level 3: Ranking Cabang -> Klik Cabang Buka Daftar TID (Instan 0 ms) */
             .branch-drill-hdr {
                 background-color: #F8FAFD;
                 border-top: 1px solid var(--border-soft);
@@ -501,7 +500,7 @@ def inject_corporate_css():
                 margin-top: 2px;
             }
 
-            /* ==================== CONTROLS TOP BAR & TOMBOL PEMICU MINI ==================== */
+            /* ==================== CONTROLS TOP BAR & TOMBOL PEMICU (GAYA B: MENTOK KANAN) ==================== */
             div[data-baseweb="select"] > div {
                 font-size: 11.5px !important;
                 font-weight: 600 !important;
@@ -514,7 +513,7 @@ def inject_corporate_css():
                 border-color: #CBD5E1 !important;
             }
 
-            /* Default tombol Streamlit rapi & proporsional */
+            /* Default tombol Streamlit */
             div[data-testid="stButton"] button {
                 min-height: 28px !important;
                 height: auto !important;
@@ -533,30 +532,46 @@ def inject_corporate_css():
                 border-color: var(--bri-navy) !important;
             }
 
-            /* Khusus Tombol Refresh atas sejajar 38px dengan dropdown & Fullscreen */
-            .st-key-btn_top_refresh button {
-                min-height: 38px !important;
-                height: 38px !important;
-                padding: 0px 8px !important;
-                font-size: 13px !important;
-            }
-
-            /* Khusus Tombol Pemicu Mini (🔍 Bedah Tier & 📅 Kronologi) di pojok kanan judul */
-            div[class*="st-key-btn_trigger_"] {
-                display: flex !important;
-                justify-content: flex-end !important;
-                margin-top: -3px !important;
-                margin-bottom: -4px !important;
-            }
-            div[class*="st-key-btn_trigger_"] div[data-testid="stButton"] {
-                display: flex !important;
-                justify-content: flex-end !important;
+            /* Khusus Tombol Refresh atas sejajar penuh 38px dengan dropdown & Fullscreen */
+            div[data-testid="stElementContainer"].st-key-btn_top_refresh,
+            div[data-testid="stElementContainer"].st-key-btn_top_refresh div[data-testid="stButton"] {
                 width: 100% !important;
             }
-            div[class*="st-key-btn_trigger_"] button {
-                min-height: 21px !important;
-                height: 21px !important;
-                padding: 0px 8px !important;
+            div[data-testid="stElementContainer"].st-key-btn_top_refresh div[data-testid="stButton"] button {
+                width: 100% !important;
+                min-height: 38px !important;
+                height: 38px !important;
+                padding: 0px !important;
+                font-size: 14px !important;
+                display: inline-flex !important;
+                align-items: center !important;
+                justify-content: center !important;
+                line-height: 1 !important;
+            }
+
+            /* GAYA B: Paksa tombol 🔍 Bedah Tier & 📅 Kronologi MENTOK RATA KANAN lurus dgn MoM badge */
+            div[data-testid="stColumn"]:has([class*="st-key-btn_trigger_"]) div[data-testid="stVerticalBlock"] {
+                width: 100% !important;
+                align-items: flex-end !important;
+            }
+            div[data-testid="stElementContainer"][class*="st-key-btn_trigger_"] {
+                width: 100% !important;
+                display: flex !important;
+                justify-content: flex-end !important;
+                margin-top: 0px !important;
+                margin-bottom: 2px !important;
+            }
+            div[data-testid="stElementContainer"][class*="st-key-btn_trigger_"] div[data-testid="stButton"] {
+                width: 100% !important;
+                display: flex !important;
+                justify-content: flex-end !important;
+            }
+            div[data-testid="stElementContainer"][class*="st-key-btn_trigger_"] div[data-testid="stButton"] button {
+                width: auto !important;
+                margin-left: auto !important;
+                min-height: 22px !important;
+                height: 22px !important;
+                padding: 0px 9px !important;
                 border-radius: 99px !important;
                 background-color: #EFF6FF !important;
                 border: 1px solid #BFDBFE !important;
@@ -567,21 +582,43 @@ def inject_corporate_css():
                 white-space: nowrap !important;
                 box-shadow: none !important;
             }
-            div[class*="st-key-btn_trigger_"] button p {
+            div[data-testid="stElementContainer"][class*="st-key-btn_trigger_"] div[data-testid="stButton"] button p {
                 font-size: 9.8px !important;
                 font-weight: 700 !important;
                 margin: 0px !important;
                 line-height: 1 !important;
             }
-            div[class*="st-key-btn_trigger_"] button:hover {
+            div[data-testid="stElementContainer"][class*="st-key-btn_trigger_"] div[data-testid="stButton"] button:hover {
                 background-color: var(--bri-navy) !important;
                 border-color: var(--bri-navy) !important;
                 color: #FFFFFF !important;
             }
 
-            /* ==================== RADIO NAVIGATION TABS & SEGMENTED SWITCH ==================== */
-            div[data-testid="stRadio"] > div[role="radiogroup"],
-            div.row-widget.stRadio > div[role="radiogroup"] {
+            /* ==================== RADIO NAVIGATION TABS & SEGMENTED SWITCH (FIX STREAMLIT 1.52) ==================== */
+            /* Basmi total lingkaran radio (○ / ●) di semua st.radio */
+            div[data-testid="stRadio"] div[role="radiogroup"] label > input[type="radio"] {
+                position: absolute !important;
+                opacity: 0 !important;
+                width: 0 !important;
+                height: 0 !important;
+                margin: 0 !important;
+                pointer-events: none !important;
+            }
+            div[data-testid="stRadio"] div[role="radiogroup"] label > div:first-of-type:not(:has(p)):not(:has([data-testid="stMarkdownContainer"])),
+            div[data-testid="stRadio"] div[role="radiogroup"] label[data-baseweb="radio"] > div:first-of-type:not(:has(p)):not(:has([data-testid="stMarkdownContainer"])) {
+                display: none !important;
+                width: 0 !important;
+                height: 0 !important;
+                margin: 0 !important;
+                padding: 0 !important;
+            }
+            div[data-testid="stRadio"] div[role="radiogroup"] label > div:last-of-type {
+                padding-left: 0px !important;
+                margin-left: 0px !important;
+            }
+
+            /* Gaya Tab Navigasi Utama & Sub-Tab Logistic */
+            div[data-testid="stRadio"] div[role="radiogroup"] {
                 display: flex !important;
                 flex-direction: row !important;
                 gap: 4px !important;
@@ -589,56 +626,59 @@ def inject_corporate_css():
                 border-bottom: 2px solid #DCE5F0 !important;
                 padding-bottom: 0px !important;
             }
-            div[data-testid="stRadio"] > div[role="radiogroup"] label > div:first-child,
-            div.row-widget.stRadio > div[role="radiogroup"] label > div:first-child {
-                display: none !important;
-            }
-            div[data-testid="stRadio"] > div[role="radiogroup"] label,
-            div.row-widget.stRadio > div[role="radiogroup"] label {
+            div[data-testid="stRadio"] div[role="radiogroup"] label {
                 background-color: #EDF2F7 !important;
-                padding: 9px 14px !important;
+                padding: 8.5px 13.5px !important;
                 border-radius: 8px 8px 0px 0px !important;
                 cursor: pointer !important;
                 border: none !important;
                 border-bottom: 3.5px solid transparent !important;
-                transition: all 0.2s ease-in-out !important;
+                transition: all 0.18s ease-in-out !important;
                 margin-bottom: 0px !important;
+                margin-right: 0px !important;
+                gap: 0px !important;
                 box-shadow: none !important;
                 white-space: nowrap !important;
             }
-            div[data-testid="stRadio"] > div[role="radiogroup"] label p,
-            div.row-widget.stRadio > div[role="radiogroup"] label p {
+            div[data-testid="stRadio"] div[role="radiogroup"] label p {
                 color: var(--bri-navy) !important;
-                font-weight: 600 !important;
-                font-size: 11.5px !important;
+                font-weight: 700 !important;
+                font-size: 11.4px !important;
                 margin: 0px !important;
             }
-            div[data-testid="stRadio"] > div[role="radiogroup"] label:hover,
-            div.row-widget.stRadio > div[role="radiogroup"] label:hover {
+            div[data-testid="stRadio"] div[role="radiogroup"] label:hover {
                 background-color: #E2EAF3 !important;
             }
-            div[data-testid="stRadio"] > div[role="radiogroup"] label:has(input:checked),
-            div[data-testid="stRadio"] > div[role="radiogroup"] label[data-checked="true"] {
+            div[data-testid="stRadio"] div[role="radiogroup"] label:has(input:checked),
+            div[data-testid="stRadio"] div[role="radiogroup"] label[data-checked="true"] {
                 background-color: var(--bri-navy) !important;
                 border-bottom: 3.5px solid var(--bri-orange) !important;
                 box-shadow: 0 -2px 5px rgba(7, 29, 59, 0.1) !important;
             }
-            div[data-testid="stRadio"] > div[role="radiogroup"] label:has(input:checked) p,
-            div[data-testid="stRadio"] > div[role="radiogroup"] label[data-checked="true"] p {
+            div[data-testid="stRadio"] div[role="radiogroup"] label:has(input:checked) p,
+            div[data-testid="stRadio"] div[role="radiogroup"] label[data-checked="true"] p {
                 color: #FFFFFF !important;
             }
 
-            /* Mini Switch Segmented Pill (SortBranch & Radio di dalam Pop-up Dialog) */
+            /* Mini Switch Segmented Pill (SortBranch mentok rata kanan & Radio di dalam Dialog) */
+            div[data-testid="stColumn"]:has(div[role="radiogroup"][aria-label="SortBranch"]) div[data-testid="stVerticalBlock"] {
+                width: 100% !important;
+                align-items: flex-end !important;
+            }
+            div[data-testid="stElementContainer"]:has(div[role="radiogroup"][aria-label="SortBranch"]) {
+                width: 100% !important;
+                display: flex !important;
+                justify-content: flex-end !important;
+                margin-top: 0px !important;
+                margin-bottom: 2px !important;
+            }
             div[data-testid="stRadio"]:has(div[role="radiogroup"][aria-label="SortBranch"]) {
                 display: flex !important;
                 justify-content: flex-end !important;
                 width: 100% !important;
-                margin-top: -4px !important;
-                margin-bottom: -6px !important;
             }
-            div[data-testid="stRadio"] > div[role="radiogroup"][aria-label="SortBranch"],
-            div.row-widget.stRadio > div[role="radiogroup"][aria-label="SortBranch"],
-            div[role="dialog"] div[data-testid="stRadio"] > div[role="radiogroup"] {
+            div[data-testid="stRadio"] div[role="radiogroup"][aria-label="SortBranch"],
+            div[role="dialog"] div[data-testid="stRadio"] div[role="radiogroup"] {
                 display: inline-flex !important;
                 flex-direction: row !important;
                 align-items: center !important;
@@ -649,9 +689,8 @@ def inject_corporate_css():
                 border-bottom: none !important;
                 width: auto !important;
             }
-            div[data-testid="stRadio"] > div[role="radiogroup"][aria-label="SortBranch"] label,
-            div.row-widget.stRadio > div[role="radiogroup"][aria-label="SortBranch"] label,
-            div[role="dialog"] div[data-testid="stRadio"] > div[role="radiogroup"] label {
+            div[data-testid="stRadio"] div[role="radiogroup"][aria-label="SortBranch"] label,
+            div[role="dialog"] div[data-testid="stRadio"] div[role="radiogroup"] label {
                 background-color: transparent !important;
                 padding: 3px 10px !important;
                 border-radius: 4px !important;
@@ -660,31 +699,30 @@ def inject_corporate_css():
                 box-shadow: none !important;
                 min-height: 22px !important;
             }
-            div[data-testid="stRadio"] > div[role="radiogroup"][aria-label="SortBranch"] label p,
-            div.row-widget.stRadio > div[role="radiogroup"][aria-label="SortBranch"] label p,
-            div[role="dialog"] div[data-testid="stRadio"] > div[role="radiogroup"] label p {
+            div[data-testid="stRadio"] div[role="radiogroup"][aria-label="SortBranch"] label p,
+            div[role="dialog"] div[data-testid="stRadio"] div[role="radiogroup"] label p {
                 color: #475569 !important;
                 font-size: 10.2px !important;
                 font-weight: 700 !important;
                 letter-spacing: 0.2px !important;
                 line-height: 1.2 !important;
             }
-            div[data-testid="stRadio"] > div[role="radiogroup"][aria-label="SortBranch"] label:hover,
-            div[role="dialog"] div[data-testid="stRadio"] > div[role="radiogroup"] label:hover {
+            div[data-testid="stRadio"] div[role="radiogroup"][aria-label="SortBranch"] label:hover,
+            div[role="dialog"] div[data-testid="stRadio"] div[role="radiogroup"] label:hover {
                 background-color: #D2DFEC !important;
             }
-            div[data-testid="stRadio"] > div[role="radiogroup"][aria-label="SortBranch"] label:has(input:checked),
-            div[data-testid="stRadio"] > div[role="radiogroup"][aria-label="SortBranch"] label[data-checked="true"],
-            div[role="dialog"] div[data-testid="stRadio"] > div[role="radiogroup"] label:has(input:checked),
-            div[role="dialog"] div[data-testid="stRadio"] > div[role="radiogroup"] label[data-checked="true"] {
+            div[data-testid="stRadio"] div[role="radiogroup"][aria-label="SortBranch"] label:has(input:checked),
+            div[data-testid="stRadio"] div[role="radiogroup"][aria-label="SortBranch"] label[data-checked="true"],
+            div[role="dialog"] div[data-testid="stRadio"] div[role="radiogroup"] label:has(input:checked),
+            div[role="dialog"] div[data-testid="stRadio"] div[role="radiogroup"] label[data-checked="true"] {
                 background-color: var(--bri-navy) !important;
                 border-bottom: none !important;
                 box-shadow: 0 1px 2px rgba(7, 29, 59, 0.25) !important;
             }
-            div[data-testid="stRadio"] > div[role="radiogroup"][aria-label="SortBranch"] label:has(input:checked) p,
-            div[data-testid="stRadio"] > div[role="radiogroup"][aria-label="SortBranch"] label[data-checked="true"] p,
-            div[role="dialog"] div[data-testid="stRadio"] > div[role="radiogroup"] label:has(input:checked) p,
-            div[role="dialog"] div[data-testid="stRadio"] > div[role="radiogroup"] label[data-checked="true"] p {
+            div[data-testid="stRadio"] div[role="radiogroup"][aria-label="SortBranch"] label:has(input:checked) p,
+            div[data-testid="stRadio"] div[role="radiogroup"][aria-label="SortBranch"] label[data-checked="true"] p,
+            div[role="dialog"] div[data-testid="stRadio"] div[role="radiogroup"] label:has(input:checked) p,
+            div[role="dialog"] div[data-testid="stRadio"] div[role="radiogroup"] label[data-checked="true"] p {
                 color: #FFFFFF !important;
             }
 
@@ -1097,8 +1135,7 @@ def inject_corporate_css():
                 .hero-left { border-left: none; border-bottom: 3px solid var(--bri-orange); padding-left: 0; padding-bottom: 15px; margin-bottom: 15px; align-items: center; width: 100%; }
                 .hero-right { padding-right: 0; }
                 .bri-logo-watermark { width: 150px; }
-                div[data-testid="stRadio"] > div[role="radiogroup"],
-                div.row-widget.stRadio > div[role="radiogroup"] {
+                div[data-testid="stRadio"] div[role="radiogroup"] {
                     flex-wrap: nowrap !important;
                     overflow-x: auto !important;
                     -webkit-overflow-scrolling: touch;
@@ -1231,5 +1268,5 @@ def render_fullscreen_button():
         </body>
         </html>
         """,
-        height=40,
+        height=38,
     )
