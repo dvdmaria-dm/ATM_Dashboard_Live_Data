@@ -711,8 +711,8 @@ else:
 st.markdown(
     f"<div class='main-header'>"
     f"<div style='display: flex; align-items: center; white-space: nowrap;'>"
-    f"<img src='https://upload.wikimedia.org/wikipedia/commons/9/97/Logo_BRI.png' style='height: 28px; filter: brightness(0) invert(1);' alt='Logo BRI'>"
-    f"<span class='header-title-text' style='margin-left: 15px; padding-left: 15px; border-left: 2px solid #E86A1F; color: #FFFFFF; font-weight: 800; font-size: 17.5px; letter-spacing: 1.6px;'>WEEKLY ATM PERFORMANCE REVIEW</span>"
+    f"<img src='https://upload.wikimedia.org/wikipedia/commons/9/97/Logo_BRI.png' style='height: 26px; filter: brightness(0) invert(1);' alt='Logo BRI'>"
+    f"<span class='header-title-text' style='margin-left: 14px; padding-left: 14px; border-left: 2px solid #E86A1F; color: #FFFFFF; font-weight: 800; font-size: 17px; letter-spacing: 1.5px;'>WEEKLY ATM PERFORMANCE REVIEW</span>"
     f"</div>"
     f"<div class='info-ticker-container'><div class='info-ticker-text'>"
     f"<span class='status-dot {dot_cls}'></span>{sync_badge} &nbsp; | &nbsp; "
@@ -844,8 +844,6 @@ with col_branch_top:
         )
     else:
         st.empty()
-
-st.markdown("<hr style='margin-top: 6px; margin-bottom: 10px; border: 0; height: 0px;'>", unsafe_allow_html=True)
 
 # Kamus global lokasi & cabang terbaru per TID
 if not df_master.empty:
@@ -1043,14 +1041,17 @@ elif menu_pilihan == "⭐ MRI PROJECT":
 
                 st.markdown(f"<div class='section-title'>Tiering by TID ({title_label})</div>", unsafe_allow_html=True)
                 t = mri_data["tiers"]
-                html_tier_rows = "".join([
-                    f"<tr><td style='font-weight:700;{' color:#B91C1C;' if label == '> 3 kali' else ''}'>{label}</td>"
-                    f"<td>{fmt_vis(t[label][0])}</td>"
-                    f"<td>{fmt_vis(t[label][1], show_w1)}</td><td>{fmt_vis(t[label][2], show_w2)}</td>"
-                    f"<td>{fmt_vis(t[label][3], show_w3)}</td><td>{fmt_vis(t[label][4], show_w4)}</td>"
-                    f"<td style='font-weight:700;{' color:#B91C1C;' if label == '> 3 kali' else ''}'>{fmt_vis(t[label][5])}</td></tr>"
-                    for label in ["1 kali", "2-3 kali", "> 3 kali"]
-                ])
+                tier_rows_list = []
+                for label in ["1 kali", "2-3 kali", "> 3 kali"]:
+                    red_css = " color:#B91C1C;" if label == "> 3 kali" else ""
+                    tier_rows_list.append(
+                        f"<tr><td style='font-weight:700;{red_css}'>{label}</td>"
+                        f"<td>{fmt_vis(t[label][0])}</td>"
+                        f"<td>{fmt_vis(t[label][1], show_w1)}</td><td>{fmt_vis(t[label][2], show_w2)}</td>"
+                        f"<td>{fmt_vis(t[label][3], show_w3)}</td><td>{fmt_vis(t[label][4], show_w4)}</td>"
+                        f"<td style='font-weight:700;{red_css}'>{fmt_vis(t[label][5])}</td></tr>"
+                    )
+                html_tier_rows = "".join(tier_rows_list)
                 st.markdown(
                     f"<div class='table-scroll' style='max-height:unset;'><table class='dash-table'>"
                     f"<tr><th style='width: 18%;'>Tiering</th><th style='width: 16%;'>{prev_lbl}</th>"
@@ -1137,7 +1138,7 @@ elif menu_pilihan == "⭐ MRI PROJECT":
         render_mri_column(col_mri_right, "DF Repeat", mri_dfrepeat)
 
 # ==========================================
-# 8. HALAMAN HIGHLIGHT 4 KATEGORI UTAMA (V14.1 CORPORATE)
+# 8. HALAMAN HIGHLIGHT 4 KATEGORI UTAMA (V14.2 CORPORATE 1-SCREEN)
 # ==========================================
 elif menu_pilihan in kategori_valid:
     dict_slm_tgl, dict_slm_act = load_slm_visit_log()
@@ -1318,7 +1319,7 @@ elif menu_pilihan in kategori_valid:
             unsafe_allow_html=True,
         )
         html_t1 = (
-            f"<div class='table-scroll' style='max-height: unset; overflow: visible; margin-bottom: 11px;'>"
+            f"<div class='table-scroll' style='max-height: unset; overflow: visible;'>"
             f"<table class='dash-table'>"
             f"<tr><th style='width: 14%;' title='{esc(pop_scope_overview_tip)}'>Total ATM</th><th style='width: 12%;'>{prev_meta['short']} (prev)</th>"
             f"<th style='width: 10%;'>W1</th><th style='width: 10%;'>W2</th><th style='width: 10%;'>W3</th><th style='width: 10%;'>W4</th>"
@@ -1365,7 +1366,7 @@ elif menu_pilihan in kategori_valid:
                     )
 
         html_t2 = (
-            f"<div class='table-scroll' style='max-height: unset; overflow: visible; margin-bottom: 11px;'>"
+            f"<div class='table-scroll' style='max-height: unset; overflow: visible;'>"
             f"<table class='dash-table'>"
             f"<tr><th style='width: 20%;'>Tiering</th><th style='width: 12%;'>{prev_meta['short']} (prev)</th>"
             f"<th style='width: 13%;'>W1</th><th style='width: 13%;'>W2</th><th style='width: 13%;'>W3</th><th style='width: 13%;'>W4</th>"
@@ -1435,7 +1436,7 @@ elif menu_pilihan in kategori_valid:
                     f"<th>% {prev_meta['short']}</th><th>% {curr_meta['short']}</th></tr>{html_t3_rows}"
                 )
             st.markdown(
-                f"<div class='table-scroll' style='max-height: unset; overflow: visible; margin-bottom: 11px;'>"
+                f"<div class='table-scroll' style='max-height: unset; overflow: visible;'>"
                 f"<table class='dash-table'>{table_structure}</table></div>",
                 unsafe_allow_html=True,
             )
@@ -1484,7 +1485,7 @@ elif menu_pilihan in kategori_valid:
                 key=f"ta_analisa_{selected_period}_{notes_cat_key}",
                 placeholder="",
                 label_visibility="collapsed",
-                height=68,
+                height=64,
             )
             st.markdown("<div class='note-label'>Solusi Perbaikan :</div>", unsafe_allow_html=True)
             input_solusi = st.text_area(
@@ -1493,7 +1494,7 @@ elif menu_pilihan in kategori_valid:
                 key=f"ta_solusi_{selected_period}_{notes_cat_key}",
                 placeholder="",
                 label_visibility="collapsed",
-                height=68,
+                height=64,
             )
             submitted = st.form_submit_button("💾", help=save_tooltip)
 
@@ -1527,7 +1528,7 @@ elif menu_pilihan in kategori_valid:
             tid_badge_html = ""
             slm_badge_html = ""
 
-        # TOP PROBLEM TERMINAL IDs + TOMBOL MINI 📅 KRONOLOGI (GAYA B: MENTOK KANAN)
+        # TOP PROBLEM TERMINAL IDs + TOMBOL MINI 📅 KRONOLOGI (GAYA B: MENTOK KANAN, SEJAJAR KIRI)
         c_tt_title, c_tt_btn = st.columns([7.8, 2.2], vertical_alignment="center")
         with c_tt_title:
             st.markdown(
@@ -1603,7 +1604,7 @@ elif menu_pilihan in kategori_valid:
             unsafe_allow_html=True,
         )
 
-        # TOP PROBLEM BRANCHES (BENCHMARK NASIONAL + GRAFIK CORPORATE 160px LINEAR)
+        # TOP PROBLEM BRANCHES (BENCHMARK NASIONAL + GRAFIK CORPORATE 140px LINEAR)
         col_b_title, col_b_switch = st.columns([6.8, 3.2], vertical_alignment="center")
         with col_b_title:
             nat_br_pill = "<span class='nat-pill'>Benchmark Nasional</span>" if is_branch_mode else ""
@@ -1703,19 +1704,19 @@ elif menu_pilihan in kategori_valid:
                 )
             )
             fig.update_layout(
-                margin=dict(l=16, r=20, t=26, b=8),
+                margin=dict(l=14, r=18, t=22, b=6),
                 legend=dict(
                     orientation="h",
                     yanchor="bottom",
                     y=1.02,
                     xanchor="center",
                     x=0.5,
-                    font=dict(size=10.5, color="#334155"),
+                    font=dict(size=10, color="#334155"),
                 ),
                 xaxis=dict(
                     showgrid=False,
                     range=[-0.45, max(len(x_labels) - 0.55, 0.55)],
-                    tickfont=dict(size=10.5, color="#0F2238"),
+                    tickfont=dict(size=10, color="#0F2238"),
                 ),
                 yaxis=dict(
                     showgrid=True,
@@ -1723,11 +1724,11 @@ elif menu_pilihan in kategori_valid:
                     zeroline=False,
                     nticks=4,
                     range=[0, max_y * 1.42],
-                    tickfont=dict(size=10, color="#64748B"),
+                    tickfont=dict(size=9.8, color="#64748B"),
                 ),
                 plot_bgcolor="rgba(0,0,0,0)",
                 paper_bgcolor="rgba(0,0,0,0)",
-                height=160,
+                height=140,
             )
             st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
 
@@ -1758,7 +1759,7 @@ elif menu_pilihan in kategori_valid:
             html_t6_rows = "<tr><td colspan='10'>No Data Available</td></tr>"
 
         st.markdown(
-            f"<div class='table-scroll' style='margin-top:-6px;'><table class='dash-table'>"
+            f"<div class='table-scroll' style='margin-top:-4px; margin-bottom:0px;'><table class='dash-table'>"
             f"<tr>"
             f"<th style='width:5%;'>No</th>"
             f"<th style='width:10%;' title='{esc(pop_scope_branch_tip)}'>TID Count</th>"
@@ -1848,7 +1849,7 @@ elif menu_pilihan == "Logistic":
         horizontal=True,
         label_visibility="collapsed",
     )
-    st.markdown("<br>", unsafe_allow_html=True)
+    st.markdown("<div style='height:4px;'></div>", unsafe_allow_html=True)
 
     if tab_log_utama == "Stock Sparepart":
         sub_tab_spare = st.radio("SubSpare", ["Hyosung", "Wincor", "NCR"], horizontal=True, label_visibility="collapsed")
