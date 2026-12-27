@@ -18,7 +18,7 @@ from ui_dialogs import (
 from ui_styles import inject_corporate_css, render_fullscreen_button
 
 # ==========================================
-# 1. KONFIGURASI PAGE, KONSTANTA & KONEKSI
+# 1. PAGE CONFIG, CONSTANTS & CONNECTION
 # ==========================================
 st.set_page_config(
     page_title="ATM Performance Monitoring",
@@ -43,7 +43,7 @@ PORTAL_ECH_TARGET = "ATM"
 CORE_CATEGORIES = ["ELASTIC", "COMPLAIN", "DF REPEAT", "OUT FLM"]
 MONITORED_SYNC_CATEGORIES = ["Elastic", "Complain", "DF Repeat", "OUT Flm"]
 
-# Kontrak case-sensitive WebApp_Notes (sinkron 100% dengan WeeklyPresent.gs)
+# Case-sensitive WebApp_Notes contract (100% synced with WeeklyPresent.gs)
 NOTES_CAT_KEY_MAP = {
     "ELASTIC": "elastic",
     "COMPLAIN": "complain",
@@ -89,7 +89,7 @@ def get_gspread_client():
 client = get_gspread_client()
 
 # ==========================================
-# 2. HELPER FUNCTIONS (PARSING, ROUNDING, FORMATTER)
+# 2. HELPER FUNCTIONS (PARSING, ROUNDING, FORMATTERS)
 # ==========================================
 def esc(val):
     if val is None or (isinstance(val, float) and pd.isna(val)):
@@ -98,7 +98,7 @@ def esc(val):
 
 
 def js_round(val):
-    """Pembulatan half-up identik dengan Math.round() di GAS Web App."""
+    """Half-up rounding identical to Math.round() in the GAS Web App."""
     try:
         return int(Decimal(str(float(val))).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
     except Exception:
@@ -133,9 +133,9 @@ def format_mom_badge_html(curr_val, prev_val, title_tip=""):
 
 def format_ratio_badge(hit_val, tid_count, nat_avg_ratio):
     if tid_count <= 0:
-        return "<span class='ratio-badge na' title='TID Count cabang tidak tersedia'>-</span>"
+        return "<span class='ratio-badge na' title='Branch TID count not available'>-</span>"
     ratio = float(hit_val) / float(tid_count)
-    tip = f"{int(hit_val)} hit ÷ {int(tid_count)} TID (Avg Nasional: {nat_avg_ratio:.2f})"
+    tip = f"{int(hit_val)} hits ÷ {int(tid_count)} TIDs (National Avg: {nat_avg_ratio:.2f})"
     if nat_avg_ratio > 0 and ratio > nat_avg_ratio * 1.5:
         cls = "high"
     elif nat_avg_ratio > 0 and ratio > nat_avg_ratio:
@@ -202,7 +202,7 @@ def normalize_detail_problem(val):
 
 
 def extract_time_info(val):
-    """Ekstrak (hour: int|None, hhmm: str) dari WAKTU INSERT untuk Jam Malam & Kronologi TID."""
+    """Extract (hour: int|None, hhmm: str) from WAKTU INSERT for Night Shift & TID Timeline."""
     s = clean_display_str(val)
     if not s:
         return None, ""
@@ -374,7 +374,7 @@ def load_data_gspread(spreadsheet_id, worksheet_name, range_name=None):
             df["TID"] = df["TID"].map(normalize_tid)
         return df
     except Exception as e:
-        st.error(f"Gagal Load '{worksheet_name}': {e}")
+        st.error(f"Failed to load '{worksheet_name}': {e}")
         return pd.DataFrame()
 
 
@@ -450,28 +450,28 @@ def load_master_v2_with_fallback():
     if df_fresh.empty or "KATEGORI" not in df_fresh.columns:
         if os.path.exists(BACKUP_FILE_V2):
             warnings_list.append(
-                "⚠️ Peringatan Krusial: Tarikan dari AIMS_Master_V2 kosong/gagal. Menggunakan 100% Salinan Backup Lokal V2."
+                "⚠️ Critical Warning: Fetch from AIMS_Master_V2 is empty/failed. Using 100% Local Backup V2."
             )
             try:
                 df_bkp = pd.read_csv(BACKUP_FILE_V2, dtype=str)
                 return normalize_master_v2(df_bkp), warnings_list
             except Exception as e:
-                warnings_list.append(f"⚠️ Gagal membaca salinan backup V2: {e}")
+                warnings_list.append(f"⚠️ Failed to read Local Backup V2: {e}")
                 return df_fresh, warnings_list
-        return df_fresh, ["⚠️ Peringatan: Data AIMS_Master_V2 kosong dan file backup lokal V2 belum tersedia."]
+        return df_fresh, ["⚠️ Warning: AIMS_Master_V2 data is empty and Local Backup V2 is not available."]
 
     df_final = df_fresh.copy()
-    kategori_hilang = [cat for cat in CORE_CATEGORIES if df_fresh[df_fresh["KATEGORI"] == cat].empty]
+    missing_cats = [cat for cat in CORE_CATEGORIES if df_fresh[df_fresh["KATEGORI"] == cat].empty]
 
-    if kategori_hilang and os.path.exists(BACKUP_FILE_V2):
+    if missing_cats and os.path.exists(BACKUP_FILE_V2):
         try:
             df_bkp = normalize_master_v2(pd.read_csv(BACKUP_FILE_V2, dtype=str))
-            for cat in kategori_hilang:
+            for cat in missing_cats:
                 df_cat_bkp = df_bkp[df_bkp["KATEGORI"] == cat]
                 if not df_cat_bkp.empty:
                     df_final = pd.concat([df_final, df_cat_bkp], ignore_index=True)
                     warnings_list.append(
-                        f"⚠️ Peringatan: Sumber Kategori '{cat}' terdeteksi KOSONG. Menampilkan data '{cat}' dari Salinan Backup Lokal V2."
+                        f"⚠️ Warning: Source category '{cat}' detected as EMPTY. Displaying '{cat}' data from Local Backup V2."
                     )
         except Exception:
             pass
@@ -539,7 +539,7 @@ def load_sync_log():
 
 @st.cache_data(ttl=900, show_spinner=False)
 def load_status_garansi_populations():
-    """3 Set Populasi Resmi dari Status Garansi (536 / 470 / 608 ATM)."""
+    """3 Official ATM Population Sets from Status Garansi (536 / 470 / 608 ATMs)."""
     empty_res = {"cro": (0, {}), "df_repeat": (0, {}), "out_flm": (0, {})}
     df_g = load_data_gspread(MASTER_V2_SS_ID, "Status Garansi")
     if df_g.empty or "PENGELOLA_CPC" not in df_g.columns:
@@ -605,7 +605,7 @@ def load_slm_visit_log():
         ws = sh.worksheet("SLM Visit Log")
         data = ws.get("B:F")
     except Exception as e:
-        st.warning(f"⚠️ Gagal membaca SLM Visit Log eksternal (cek akses Viewer Service Account): {e}")
+        st.warning(f"⚠️ Failed to read external SLM Visit Log (check Service Account Viewer access): {e}")
         return {}, {}
 
     if not data or len(data) < 2:
@@ -624,7 +624,7 @@ def load_slm_visit_log():
             if not dt:
                 continue
 
-            # Bandingkan langsung objek datetime tanpa tzinfo (aman di Windows & Linux, bebas Errno 22)
+            # Compare naive datetime directly (OS-safe on Windows & Linux, avoids Errno 22)
             dt_cmp = dt.replace(tzinfo=None)
             if not (2015 <= dt_cmp.year <= max_valid_year):
                 continue
@@ -636,7 +636,7 @@ def load_slm_visit_log():
             continue
 
     dict_tgl = {tid: v[1] for tid, v in visit_map.items()}
-    dict_act = {tid: (v[2] if v[2] else "Belum ada detail action") for tid, v in visit_map.items()}
+    dict_act = {tid: (v[2] if v[2] else "No action details available") for tid, v in visit_map.items()}
     return dict_tgl, dict_act
 
 
@@ -665,7 +665,7 @@ def load_webapp_notes():
                     "updated_at": str(row_pad[4] or ""),
                 }
     except Exception as e:
-        st.warning(f"⚠️ Gagal membaca WebApp_Notes: {e}")
+        st.warning(f"⚠️ Failed to read WebApp_Notes: {e}")
     return notes_dict
 
 
@@ -700,7 +700,7 @@ def save_webapp_note(period_key, cat_key, analisa, solusi):
 
 
 # ==========================================
-# 4. LOAD DATA UTAMA & HEADER TICKER LIVE
+# 4. MAIN DATA LOAD & LIVE HEADER TICKER
 # ==========================================
 df_master, master_warnings = load_master_v2_with_fallback()
 sync_info = load_sync_log()
@@ -714,7 +714,7 @@ if sync_info["overall_status"] == "OK":
     sync_badge = f"SYNC DB: OK &nbsp;|&nbsp; PORTAL: {esc(sync_info['portal_last_sync'])} &nbsp;|&nbsp; H+1: {esc(sync_info['hplus1_last_sync'])}"
 elif sync_info["overall_status"] == "FALLBACK":
     dot_cls = "fallback"
-    fb_str = ", ".join(sync_info["fallback_cats"]) if sync_info["fallback_cats"] else "CEK LOG"
+    fb_str = ", ".join(sync_info["fallback_cats"]) if sync_info["fallback_cats"] else "CHECK LOG"
     sync_badge = f"SYNC DB: FALLBACK ({esc(fb_str)}) &nbsp;|&nbsp; PORTAL: {esc(sync_info['portal_last_sync'])} &nbsp;|&nbsp; H+1: {esc(sync_info['hplus1_last_sync'])}"
 else:
     dot_cls = "unknown"
@@ -723,7 +723,7 @@ else:
 st.markdown(
     f"<div class='main-header'>"
     f"<div style='display: flex; align-items: center; white-space: nowrap;'>"
-    f"<img src='https://upload.wikimedia.org/wikipedia/commons/9/97/Logo_BRI.png' style='height: 26px; filter: brightness(0) invert(1);' alt='Logo BRI'>"
+    f"<img src='https://upload.wikimedia.org/wikipedia/commons/9/97/Logo_BRI.png' style='height: 26px; filter: brightness(0) invert(1);' alt='BRI Logo'>"
     f"<span class='header-title-text' style='margin-left: 14px; padding-left: 14px; border-left: 2px solid #E86A1F; color: #FFFFFF; font-weight: 800; font-size: 17px; letter-spacing: 1.5px;'>WEEKLY ATM PERFORMANCE REVIEW</span>"
     f"</div>"
     f"<div class='info-ticker-container'><div class='info-ticker-text'>"
@@ -739,7 +739,7 @@ for msg in master_warnings:
     st.warning(msg)
 
 # ==========================================
-# 5. NAVIGASI, FILTER CABANG, PERIODE & FULLSCREEN
+# 5. NAVIGATION, BRANCH FILTER, PERIOD & FULLSCREEN
 # ==========================================
 kategori_valid = ["Elastic", "Complain", "DF Repeat", "OUT Flm"]
 
@@ -756,12 +756,12 @@ col_nav, col_branch_top, col_filter1, col_filter2, col_refresh, col_fs = st.colu
 )
 
 with col_nav:
-    menu_list = ["Home", "⭐ MRI PROJECT", "Elastic", "Complain", "DF Repeat", "OUT Flm", "Logistic"]
+    menu_list = ["Home", "⭐ MRI PROJECT", "Elastic", "Complain", "DF Repeat", "OUT Flm", "Logistics"]
     menu_pilihan = st.radio("Nav", menu_list, horizontal=True, label_visibility="collapsed", index=0)
 
 with col_filter1:
     selected_period = st.selectbox(
-        "Periode",
+        "Period",
         options=available_periods,
         format_func=lambda pk: period_label_map.get(pk, pk),
         index=0,
@@ -784,7 +784,7 @@ default_week_idx = week_options.index(default_week)
 
 with col_filter2:
     selected_week = st.selectbox(
-        "Minggu",
+        "Week",
         week_options,
         index=default_week_idx,
         key=f"week_sel_{selected_period}",
@@ -792,7 +792,7 @@ with col_filter2:
     )
 
 with col_refresh:
-    if st.button("🔄", key="btn_top_refresh", help="Refresh seluruh data dari Spreadsheet (bypass cache)", use_container_width=True):
+    if st.button("🔄", key="btn_top_refresh", help="Refresh all data from Spreadsheet (bypass cache)", use_container_width=True):
         st.cache_data.clear()
         st.rerun()
 
@@ -808,13 +808,13 @@ else:
 show_w1, show_w2 = "W1" in active_weeks, "W2" in active_weeks
 show_w3, show_w4 = "W3" in active_weeks, "W4" in active_weeks
 
-selected_branch = "Semua Cabang"
+selected_branch = "All Branches"
 with col_branch_top:
     if menu_pilihan in kategori_valid:
         cat_u_top = menu_pilihan.upper()
         sort_col_top = "TOTAL" if selected_week == "TOTAL" else selected_week
         branch_hit_map_top = {}
-        branch_opts_top = ["Semua Cabang"]
+        branch_opts_top = ["All Branches"]
 
         if not df_master.empty:
             df_cat_top = df_master[
@@ -837,18 +837,18 @@ with col_branch_top:
                         by=[sort_col_top, "TOTAL"], ascending=[False, False]
                     )
                     branch_hit_map_top = piv_b_top[sort_col_top].astype(int).to_dict()
-                    branch_opts_top = ["Semua Cabang"] + piv_b_top.index.tolist()
+                    branch_opts_top = ["All Branches"] + piv_b_top.index.tolist()
 
         branch_state_key = f"top_branch_filter_{cat_u_top}"
         if branch_state_key in st.session_state and st.session_state[branch_state_key] not in branch_opts_top:
-            st.session_state[branch_state_key] = "Semua Cabang"
+            st.session_state[branch_state_key] = "All Branches"
 
         selected_branch = st.selectbox(
-            "Cabang",
+            "Branch",
             options=branch_opts_top,
             format_func=lambda b: (
-                "Semua Cabang"
-                if b == "Semua Cabang"
+                "All Branches"
+                if b == "All Branches"
                 else (f"{b} ({branch_hit_map_top[b]})" if b in branch_hit_map_top else b)
             ),
             key=branch_state_key,
@@ -857,7 +857,7 @@ with col_branch_top:
     else:
         st.empty()
 
-# Kamus global lokasi & cabang terbaru per TID
+# Global lookup maps for latest location & branch per TID
 if not df_master.empty:
     _df_meta_glb = df_master[df_master["TID"] != ""].drop_duplicates("TID", keep="last").set_index("TID")
     GLOBAL_LOC_MAP = _df_meta_glb["LOKASI"].to_dict() if "LOKASI" in _df_meta_glb.columns else {}
@@ -866,7 +866,7 @@ else:
     GLOBAL_LOC_MAP, GLOBAL_BR_MAP = {}, {}
 
 # ==========================================
-# 6. HALAMAN HOME
+# 6. HOME PAGE
 # ==========================================
 if menu_pilihan == "Home":
     def get_mtd_data(kategori):
@@ -921,20 +921,20 @@ if menu_pilihan == "Home":
         f"<div class='hero-text'>{current_date_full}</div>"
         f"</div>"
         f"<div class='hero-right'>"
-        f"<img src='https://upload.wikimedia.org/wikipedia/commons/9/97/Logo_BRI.png' class='bri-logo-watermark' alt='Logo BRI'>"
+        f"<img src='https://upload.wikimedia.org/wikipedia/commons/9/97/Logo_BRI.png' class='bri-logo-watermark' alt='BRI Logo'>"
         f"</div></div>",
         unsafe_allow_html=True,
     )
 
 # ==========================================
-# 7. HALAMAN ⭐ MRI PROJECT (+ POP-UP KRONOLOGI TID)
+# 7. ⭐ MRI PROJECT PAGE (+ TID TIMELINE MODAL)
 # ==========================================
 elif menu_pilihan == "⭐ MRI PROJECT":
     total_atm_mri, mri_tid_set = load_ref_mri_tids()
     dict_slm_tgl, dict_slm_act = load_slm_visit_log()
 
     if df_master.empty:
-        st.warning("Bah! Data AIMS_Master_V2 kosong. Periksa koneksi ke AIMS_MASTER_V2_DB!")
+        st.warning("AIMS_Master_V2 data is empty. Please check the connection to AIMS_MASTER_V2_DB.")
     else:
         mask_mri = (df_master["STATUS_PROJECT_NORM"] == MRI_STATUS_VALUE) | (df_master["TID"].isin(mri_tid_set))
         df_mri_base = df_master[mask_mri].copy()
@@ -945,7 +945,7 @@ elif menu_pilihan == "⭐ MRI PROJECT":
             if df_filter.empty:
                 return {
                     "summary": [total_atm_mri, 0, 0, 0, 0, 0, 0],
-                    "tiers": {k: [0, 0, 0, 0, 0, 0] for k in ["1 kali", "2-3 kali", "> 3 kali"]},
+                    "tiers": {k: [0, 0, 0, 0, 0, 0] for k in ["1 time", "2-3 times", "> 3 times"]},
                     "top_tid": pd.DataFrame(),
                     "all_tid": pd.DataFrame(),
                     "df_curr_all": pd.DataFrame(),
@@ -967,13 +967,13 @@ elif menu_pilihan == "⭐ MRI PROJECT":
 
             def get_tiers(sub_df):
                 if sub_df.empty:
-                    return {"1 kali": 0, "2-3 kali": 0, "> 3 kali": 0}
+                    return {"1 time": 0, "2-3 times": 0, "> 3 times": 0}
                 counts = sub_df.groupby("TID")["VAL_METRIC"].sum()
                 counts = counts[counts > 0]
                 return {
-                    "1 kali": int((counts <= 1).sum()),
-                    "2-3 kali": int(((counts >= 2) & (counts <= 3)).sum()),
-                    "> 3 kali": int((counts > 3).sum()),
+                    "1 time": int((counts <= 1).sum()),
+                    "2-3 times": int(((counts >= 2) & (counts <= 3)).sum()),
+                    "> 3 times": int((counts > 3).sum()),
                 }
 
             t_prev = get_tiers(df_prev_m)
@@ -1012,9 +1012,9 @@ elif menu_pilihan == "⭐ MRI PROJECT":
             return {
                 "summary": [total_atm_mri, v_prev, v_w1, v_w2, v_w3, v_w4, v_total],
                 "tiers": {
-                    "1 kali": [t_prev["1 kali"], t_w1["1 kali"], t_w2["1 kali"], t_w3["1 kali"], t_w4["1 kali"], t_total["1 kali"]],
-                    "2-3 kali": [t_prev["2-3 kali"], t_w1["2-3 kali"], t_w2["2-3 kali"], t_w3["2-3 kali"], t_w4["2-3 kali"], t_total["2-3 kali"]],
-                    "> 3 kali": [t_prev["> 3 kali"], t_w1["> 3 kali"], t_w2["> 3 kali"], t_w3["> 3 kali"], t_w4["> 3 kali"], t_total["> 3 kali"]],
+                    "1 time": [t_prev["1 time"], t_w1["1 time"], t_w2["1 time"], t_w3["1 time"], t_w4["1 time"], t_total["1 time"]],
+                    "2-3 times": [t_prev["2-3 times"], t_w1["2-3 times"], t_w2["2-3 times"], t_w3["2-3 times"], t_w4["2-3 times"], t_total["2-3 times"]],
+                    "> 3 times": [t_prev["> 3 times"], t_w1["> 3 times"], t_w2["> 3 times"], t_w3["> 3 times"], t_w4["> 3 times"], t_total["> 3 times"]],
                 },
                 "top_tid": pivot_t.head(5),
                 "all_tid": pivot_t,
@@ -1025,7 +1025,7 @@ elif menu_pilihan == "⭐ MRI PROJECT":
         mri_dfrepeat = calculate_mri_metrics("DF Repeat")
 
         col_mri_left, col_mri_spacer, col_mri_right = st.columns([10, 0.5, 10])
-        prev_lbl, curr_lbl = f"{prev_meta['short']}(prev)", f"Σ {curr_meta['short']}"
+        prev_lbl, curr_lbl = f"{prev_meta['short']} (prev)", f"Σ {curr_meta['short']}"
 
         def render_mri_column(col_ctx, title_label, mri_data):
             cat_u = title_label.upper()
@@ -1033,10 +1033,10 @@ elif menu_pilihan == "⭐ MRI PROJECT":
             sort_c = "TOTAL" if selected_week == "TOTAL" else selected_week
             with col_ctx:
                 s = mri_data["summary"]
-                mom_html = format_mom_badge_html(s[6], s[1], f"Perubahan s/d {selected_week} vs {prev_meta['short']}")
+                mom_html = format_mom_badge_html(s[6], s[1], f"MoM change thru {selected_week} vs {prev_meta['short']}")
                 st.markdown(
                     f"<div class='section-title-row'>"
-                    f"<span class='section-title' style='margin-bottom:0;'>JUMLAH {title_label.upper()} (MRI2026)</span>"
+                    f"<span class='section-title' style='margin-bottom:0;'>TOTAL {title_label.upper()} (MRI2026)</span>"
                     f"{mom_html}</div>",
                     unsafe_allow_html=True,
                 )
@@ -1051,13 +1051,13 @@ elif menu_pilihan == "⭐ MRI PROJECT":
                 )
                 st.markdown(html_sum, unsafe_allow_html=True)
 
-                st.markdown(f"<div class='section-title'>Tiering by TID ({title_label})</div>", unsafe_allow_html=True)
+                st.markdown(f"<div class='section-title'>TID Risk Tiers ({title_label})</div>", unsafe_allow_html=True)
                 t = mri_data["tiers"]
                 tier_rows_list = []
-                for label in ["1 kali", "2-3 kali", "> 3 kali"]:
-                    red_css = " color:#B91C1C;" if label == "> 3 kali" else ""
+                for label in ["1 time", "2-3 times", "> 3 times"]:
+                    red_css = " color:#B91C1C;" if label == "> 3 times" else ""
                     tier_rows_list.append(
-                        f"<tr><td style='font-weight:700;{red_css}'>{label}</td>"
+                        f"<tr><td style='font-weight:700;{red_css}'>{esc(label)}</td>"
                         f"<td>{fmt_vis(t[label][0])}</td>"
                         f"<td>{fmt_vis(t[label][1], show_w1)}</td><td>{fmt_vis(t[label][2], show_w2)}</td>"
                         f"<td>{fmt_vis(t[label][3], show_w3)}</td><td>{fmt_vis(t[label][4], show_w4)}</td>"
@@ -1066,7 +1066,7 @@ elif menu_pilihan == "⭐ MRI PROJECT":
                 html_tier_rows = "".join(tier_rows_list)
                 st.markdown(
                     f"<div class='table-scroll' style='max-height:unset;'><table class='dash-table'>"
-                    f"<tr><th style='width: 18%;'>Tiering</th><th style='width: 16%;'>{prev_lbl}</th>"
+                    f"<tr><th style='width: 18%;'>Tier</th><th style='width: 16%;'>{prev_lbl}</th>"
                     f"<th style='width: 12%;'>W1</th><th style='width: 12%;'>W2</th><th style='width: 12%;'>W3</th><th style='width: 12%;'>W4</th>"
                     f"<th style='width: 18%;'>{curr_lbl}</th></tr>{html_tier_rows}</table></div>",
                     unsafe_allow_html=True,
@@ -1082,7 +1082,7 @@ elif menu_pilihan == "⭐ MRI PROJECT":
                     )
                 with c_mb:
                     if not df_all_mri_tid.empty:
-                        if st.button("📅 Kronologi", key=f"btn_trigger_mri_kron_{slug}", help=f"Cek tanggal kejadian TID MRI {title_label}"):
+                        if st.button("📅 Timeline", key=f"btn_trigger_mri_kron_{slug}", help=f"View incident timeline for MRI {title_label} TIDs"):
                             opts_mri = [
                                 (tid_k, f"{tid_k} — {r['Location']} ({r['Branch']}) • {selected_week}: {int(r[sort_c])}x")
                                 for tid_k, r in df_all_mri_tid.iterrows()
@@ -1116,7 +1116,7 @@ elif menu_pilihan == "⭐ MRI PROJECT":
                         for i, (tid, row) in enumerate(df_top.iterrows(), 1)
                     ])
                 else:
-                    html_top = f"<tr><td colspan='9' style='padding: 15px; font-weight: bold; color: #157347; text-align: center;'>✅ Data Kosong - Nihil Problem {title_label} di {selected_week}</td></tr>"
+                    html_top = f"<tr><td colspan='9' style='padding: 15px; font-weight: bold; color: #157347; text-align: center;'>✅ No Data — Zero {title_label} issues in {selected_week}</td></tr>"
 
                 st.markdown(
                     f"<div class='table-scroll' style='max-height:unset;'><table class='dash-table'>"
@@ -1126,22 +1126,22 @@ elif menu_pilihan == "⭐ MRI PROJECT":
                     unsafe_allow_html=True,
                 )
 
-                st.markdown(f"<div class='section-title'>Follow-up Teknisi ({title_label})</div>", unsafe_allow_html=True)
+                st.markdown(f"<div class='section-title'>Technician Follow-up ({title_label})</div>", unsafe_allow_html=True)
                 if not df_top.empty:
                     html_fup = "".join([
                         f"<tr><td>{i}</td><td class='tid-strong'>{esc(tid)}</td>"
                         f"<td style='text-align:left; max-width:140px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;' title='{esc(df_top.loc[tid, 'Location'])}'>{esc(df_top.loc[tid, 'Location'])}</td>"
                         f"<td style='text-align:left;'>{esc(dict_slm_tgl.get(tid, '-'))}</td>"
-                        f"<td style='text-align:left; max-width:160px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;' title='{esc(dict_slm_act.get(tid, 'Belum ada log visit terbaru'))}'>{esc(dict_slm_act.get(tid, 'Belum ada log visit terbaru'))}</td></tr>"
+                        f"<td style='text-align:left; max-width:160px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;' title='{esc(dict_slm_act.get(tid, 'No recent technician visit log'))}'>{esc(dict_slm_act.get(tid, 'No recent technician visit log'))}</td></tr>"
                         for i, tid in enumerate(df_top.index, 1)
                     ])
                 else:
-                    html_fup = f"<tr><td colspan='5' style='padding: 15px; font-weight: bold; color: #157347; text-align: center;'>✅ Data Kosong - Tidak ada Follow-up {title_label} di {selected_week}</td></tr>"
+                    html_fup = f"<tr><td colspan='5' style='padding: 15px; font-weight: bold; color: #157347; text-align: center;'>✅ No Data — No {title_label} follow-ups in {selected_week}</td></tr>"
 
                 st.markdown(
                     f"<div class='table-scroll' style='max-height:unset;'><table class='dash-table'>"
                     f"<tr><th style='width:5%;'>NO</th><th style='width:11%;'>TID</th><th style='text-align:left; width:28%;'>Location</th>"
-                    f"<th style='text-align:left; width:16%;'>TGL VISIT</th><th style='text-align:left;'>Action</th></tr>"
+                    f"<th style='text-align:left; width:16%;'>Visit Date</th><th style='text-align:left;'>Action</th></tr>"
                     f"{html_fup}</table></div>",
                     unsafe_allow_html=True,
                 )
@@ -1150,7 +1150,7 @@ elif menu_pilihan == "⭐ MRI PROJECT":
         render_mri_column(col_mri_right, "DF Repeat", mri_dfrepeat)
 
 # ==========================================
-# 8. HALAMAN HIGHLIGHT 4 KATEGORI UTAMA (V14.2 CORPORATE 1-SCREEN)
+# 8. 4 CORE CATEGORY HIGHLIGHTS (V14.2 CORPORATE 1-SCREEN)
 # ==========================================
 elif menu_pilihan in kategori_valid:
     dict_slm_tgl, dict_slm_act = load_slm_visit_log()
@@ -1161,28 +1161,28 @@ elif menu_pilihan in kategori_valid:
     cat_slug = re.sub(r"\W+", "_", current_cat.lower())
     notes_cat_key = NOTES_CAT_KEY_MAP[current_cat]
     sort_col = "TOTAL" if selected_week == "TOTAL" else selected_week
-    is_branch_mode = selected_branch != "Semua Cabang"
+    is_branch_mode = selected_branch != "All Branches"
 
     if current_cat == "OUT FLM":
         total_atm_nat, dict_kelolaan = pop_all["out_flm"]
-        pop_scope_base = "TID NON ECP + ATM (Garansi & Non Garansi)"
+        pop_scope_base = "TID NON ECP + ATM (Warranty & Non-Warranty)"
     elif current_cat == "DF REPEAT":
         total_atm_nat, dict_kelolaan = pop_all["df_repeat"]
-        pop_scope_base = "Non Garansi - CRO + TID NON ECP + ATM"
+        pop_scope_base = "Non-Warranty - CRO + TID NON ECP + ATM"
     else:
         total_atm_nat, dict_kelolaan = pop_all["cro"]
-        pop_scope_base = "Non Garansi - CRO"
+        pop_scope_base = "Non-Warranty - CRO"
 
     if is_branch_mode:
         overview_total_atm = int(dict_kelolaan.get(selected_branch, 0))
-        pop_scope_overview_tip = f"Populasi Kelolaan {selected_branch}: {pop_scope_base}"
+        pop_scope_overview_tip = f"Managed ATM Population ({selected_branch}): {pop_scope_base}"
     else:
         overview_total_atm = total_atm_nat
-        pop_scope_overview_tip = f"Populasi Kelolaan Nasional: {pop_scope_base}"
-    pop_scope_branch_tip = f"Populasi Kelolaan per Cabang: {pop_scope_base}"
+        pop_scope_overview_tip = f"National Managed ATM Population: {pop_scope_base}"
+    pop_scope_branch_tip = f"Managed ATM Population per Branch: {pop_scope_base}"
 
     val_prev = val_w1 = val_w2 = val_w3 = val_w4 = val_total = 0
-    tier_prev = tier_w1 = tier_w2 = tier_w3 = tier_w4 = tier_total = {"1 kali": 0, "2-3 kali": 0, "> 3 kali": 0}
+    tier_prev = tier_w1 = tier_w2 = tier_w3 = tier_w4 = tier_total = {"1 time": 0, "2-3 times": 0, "> 3 times": 0}
     df_top_tid = pd.DataFrame()
     df_top_branch = pd.DataFrame()
     df_prev_scope = pd.DataFrame()
@@ -1201,7 +1201,7 @@ elif menu_pilihan in kategori_valid:
         df_followup_view = pd.DataFrame()
 
     if not df_master.empty:
-        # 1) Data Nasional Kategori -> Benchmark Top Problem Branches
+        # 1) National Category Data -> Top Problem Branches Benchmark
         df_cat_nat = df_master[df_master["KATEGORI"] == current_cat].copy()
         df_cat_nat["VAL_METRIC"] = get_val_metric_series(df_cat_nat, current_cat)
         df_cat_nat = df_cat_nat[df_cat_nat["VAL_METRIC"] > 0]
@@ -1243,7 +1243,7 @@ elif menu_pilihan in kategori_valid:
                 total_week_hits_nat = float(df_top_branch[sort_col].sum())
                 nat_avg_ratio = (total_week_hits_nat / float(total_atm_nat)) if total_atm_nat > 0 else 0.0
 
-        # 2) Data Scope Aktif (Nasional atau 1 Cabang)
+        # 2) Active Scope Data (National or Single Branch)
         df_cat_scope = df_cat_nat[df_cat_nat["CABANG"] == selected_branch] if is_branch_mode else df_cat_nat
 
         df_prev_scope = df_cat_scope[
@@ -1264,13 +1264,13 @@ elif menu_pilihan in kategori_valid:
 
         def calculate_tiers(df_p):
             if df_p.empty or "TID" not in df_p.columns:
-                return {"1 kali": 0, "2-3 kali": 0, "> 3 kali": 0}
+                return {"1 time": 0, "2-3 times": 0, "> 3 times": 0}
             c = df_p.groupby("TID")["VAL_METRIC"].sum()
             c = c[c > 0]
             return {
-                "1 kali": int((c <= 1).sum()),
-                "2-3 kali": int(((c >= 2) & (c <= 3)).sum()),
-                "> 3 kali": int((c > 3).sum()),
+                "1 time": int((c <= 1).sum()),
+                "2-3 times": int(((c >= 2) & (c <= 3)).sum()),
+                "> 3 times": int((c > 3).sum()),
             }
 
         tier_prev = calculate_tiers(df_prev_scope)
@@ -1310,18 +1310,18 @@ elif menu_pilihan in kategori_valid:
     tgt_monthly_val = tgt_weekly_val * 4
 
     branch_badge_simple = f"<span class='filter-pill'>{esc(selected_branch)}</span>" if is_branch_mode else ""
-    mom_ov_html = format_mom_badge_html(val_total, val_prev, f"Perubahan kumulatif s/d {selected_week} vs {prev_meta['short']}")
+    mom_ov_html = format_mom_badge_html(val_total, val_prev, f"Cumulative change thru {selected_week} vs {prev_meta['short']}")
 
-    total_uniq_tier = int(tier_total["1 kali"] + tier_total["2-3 kali"] + tier_total["> 3 kali"])
+    total_uniq_tier = int(tier_total["1 time"] + tier_total["2-3 times"] + tier_total["> 3 times"])
     uniq_pct_str = f" ({(total_uniq_tier / overview_total_atm) * 100:.1f}%)" if overview_total_atm > 0 else ""
     uniq_pill_html = (
-        f"<span class='uniq-tid-pill' title='Total mesin unik bermasalah s/d {esc(selected_week)} dari {overview_total_atm:,} ATM'>"
+        f"<span class='uniq-tid-pill' title='Total unique affected ATMs thru {esc(selected_week)} out of {overview_total_atm:,} ATMs'>"
         f"{total_uniq_tier:,} / {overview_total_atm:,} ATM{uniq_pct_str}</span>"
     )
 
     col_left, col_spacer, col_right = st.columns([10, 0.25, 10])
 
-    # ==================== KOLOM KIRI ====================
+    # ==================== LEFT COLUMN ====================
     with col_left:
         ov_title_text = f"{menu_pilihan} Overview" if is_branch_mode else f"All {menu_pilihan} Overview"
         st.markdown(
@@ -1335,11 +1335,11 @@ elif menu_pilihan in kategori_valid:
             f"<table class='dash-table'>"
             f"<tr><th style='width: 14%;' title='{esc(pop_scope_overview_tip)}'>Total ATM</th><th style='width: 12%;'>{prev_meta['short']} (prev)</th>"
             f"<th style='width: 10%;'>W1</th><th style='width: 10%;'>W2</th><th style='width: 10%;'>W3</th><th style='width: 10%;'>W4</th>"
-            f"<th style='width: 17%;'>Σ {curr_meta['short']}</th><th style='width: 17%;' title='Rata-rata mingguan bulan sebelumnya (Prev ÷ 4)'>Avg/Week</th></tr>"
+            f"<th style='width: 17%;'>Σ {curr_meta['short']}</th><th style='width: 17%;' title='Previous month weekly average (Prev ÷ 4)'>Avg/Week</th></tr>"
             f"<tr><td style='font-weight:700;' title='{esc(pop_scope_overview_tip)}'>{overview_total_atm:,}</td><td>{fmt_vis(val_prev, True)}</td>"
             f"<td>{fmt_vis(val_w1, show_w1)}</td><td>{fmt_vis(val_w2, show_w2)}</td><td>{fmt_vis(val_w3, show_w3)}</td><td>{fmt_vis(val_w4, show_w4)}</td>"
             f"<td class='highlight-sum'>{fmt_vis(val_total, True)}</td><td class='highlight-sum'>{fmt_vis(val_avg_prev, True)}</td></tr>"
-            f"<tr class='target-row'><td colspan='2' style='color:#0B2E59;'>TARGET PENURUNAN 20%</td>"
+            f"<tr class='target-row'><td colspan='2' style='color:#0B2E59;'>20% REDUCTION TARGET</td>"
             f"<td>{fmt_vis(tgt_weekly_val, show_w1)}</td><td>{fmt_vis(tgt_weekly_val, show_w2)}</td>"
             f"<td>{fmt_vis(tgt_weekly_val, show_w3)}</td><td>{fmt_vis(tgt_weekly_val, show_w4)}</td>"
             f"<td class='highlight-sum'>{fmt_vis(tgt_monthly_val, True)}</td><td class='highlight-sum'>{fmt_vis(tgt_weekly_val, True)}</td></tr>"
@@ -1347,7 +1347,7 @@ elif menu_pilihan in kategori_valid:
         )
         st.markdown(html_t1, unsafe_allow_html=True)
 
-        # TID RISK TIERS + UNIK TID PILL + TOMBOL MINI 🔍 BEDAH TIER (GAYA B: MENTOK KANAN)
+        # TID RISK TIERS + UNIQUE TID PILL + MINI BUTTON 🔍 TIER DETAILS (STYLE B: RIGHT-ALIGNED)
         c_rt_title, c_rt_btn = st.columns([7.8, 2.2], vertical_alignment="center")
         with c_rt_title:
             st.markdown(
@@ -1358,7 +1358,7 @@ elif menu_pilihan in kategori_valid:
             )
         with c_rt_btn:
             if not df_curr_all_scope.empty or not df_prev_scope.empty:
-                if st.button("🔍 Bedah Tier", key=f"btn_trigger_tier_{cat_slug}", help="Bedah daftar TID per Risk Tier, Pareto, & Detektor Kambuhan lintas minggu"):
+                if st.button("🔍 Tier Details", key=f"btn_trigger_tier_{cat_slug}", help="Inspect TIDs by Risk Tier, Pareto share, & cross-week recurrence patterns"):
                     st.session_state["_tier_dlg_subview"] = "tier"
                     show_risk_tier_dialog(
                         cat_label=menu_pilihan,
@@ -1380,29 +1380,29 @@ elif menu_pilihan in kategori_valid:
         html_t2 = (
             f"<div class='table-scroll' style='max-height: unset; overflow: visible;'>"
             f"<table class='dash-table'>"
-            f"<tr><th style='width: 20%;'>Tiering</th><th style='width: 12%;'>{prev_meta['short']} (prev)</th>"
+            f"<tr><th style='width: 20%;'>Tier</th><th style='width: 12%;'>{prev_meta['short']} (prev)</th>"
             f"<th style='width: 13%;'>W1</th><th style='width: 13%;'>W2</th><th style='width: 13%;'>W3</th><th style='width: 13%;'>W4</th>"
             f"<th style='width: 16%;'>Σ {curr_meta['short']}</th></tr>"
-            f"<tr><td style='font-weight: 700;'>1 kali</td><td>{fmt_vis(tier_prev['1 kali'], True)}</td>"
-            f"<td>{fmt_vis(tier_w1['1 kali'], show_w1)}</td><td>{fmt_vis(tier_w2['1 kali'], show_w2)}</td>"
-            f"<td>{fmt_vis(tier_w3['1 kali'], show_w3)}</td><td>{fmt_vis(tier_w4['1 kali'], show_w4)}</td>"
-            f"<td style='font-weight:700;'>{fmt_vis(tier_total['1 kali'], True)}</td></tr>"
-            f"<tr><td style='font-weight: 700;'>2-3 kali</td><td>{fmt_vis(tier_prev['2-3 kali'], True)}</td>"
-            f"<td>{fmt_vis(tier_w1['2-3 kali'], show_w1)}</td><td>{fmt_vis(tier_w2['2-3 kali'], show_w2)}</td>"
-            f"<td>{fmt_vis(tier_w3['2-3 kali'], show_w3)}</td><td>{fmt_vis(tier_w4['2-3 kali'], show_w4)}</td>"
-            f"<td style='font-weight:700;'>{fmt_vis(tier_total['2-3 kali'], True)}</td></tr>"
-            f"<tr><td style='font-weight: 700; color:#B91C1C;'>&gt; 3 kali</td><td>{fmt_vis(tier_prev['> 3 kali'], True)}</td>"
-            f"<td>{fmt_vis(tier_w1['> 3 kali'], show_w1)}</td><td>{fmt_vis(tier_w2['> 3 kali'], show_w2)}</td>"
-            f"<td>{fmt_vis(tier_w3['> 3 kali'], show_w3)}</td><td>{fmt_vis(tier_w4['> 3 kali'], show_w4)}</td>"
-            f"<td style='font-weight:700; color:#B91C1C;'>{fmt_vis(tier_total['> 3 kali'], True)}</td></tr>"
+            f"<tr><td style='font-weight: 700;'>1 time</td><td>{fmt_vis(tier_prev['1 time'], True)}</td>"
+            f"<td>{fmt_vis(tier_w1['1 time'], show_w1)}</td><td>{fmt_vis(tier_w2['1 time'], show_w2)}</td>"
+            f"<td>{fmt_vis(tier_w3['1 time'], show_w3)}</td><td>{fmt_vis(tier_w4['1 time'], show_w4)}</td>"
+            f"<td style='font-weight:700;'>{fmt_vis(tier_total['1 time'], True)}</td></tr>"
+            f"<tr><td style='font-weight: 700;'>2-3 times</td><td>{fmt_vis(tier_prev['2-3 times'], True)}</td>"
+            f"<td>{fmt_vis(tier_w1['2-3 times'], show_w1)}</td><td>{fmt_vis(tier_w2['2-3 times'], show_w2)}</td>"
+            f"<td>{fmt_vis(tier_w3['2-3 times'], show_w3)}</td><td>{fmt_vis(tier_w4['2-3 times'], show_w4)}</td>"
+            f"<td style='font-weight:700;'>{fmt_vis(tier_total['2-3 times'], True)}</td></tr>"
+            f"<tr><td style='font-weight: 700; color:#B91C1C;'>&gt; 3 times</td><td>{fmt_vis(tier_prev['> 3 times'], True)}</td>"
+            f"<td>{fmt_vis(tier_w1['> 3 times'], show_w1)}</td><td>{fmt_vis(tier_w2['> 3 times'], show_w2)}</td>"
+            f"<td>{fmt_vis(tier_w3['> 3 times'], show_w3)}</td><td>{fmt_vis(tier_w4['> 3 times'], show_w4)}</td>"
+            f"<td style='font-weight:700; color:#B91C1C;'>{fmt_vis(tier_total['> 3 times'], True)}</td></tr>"
             f"</table></div>"
         )
         st.markdown(html_t2, unsafe_allow_html=True)
 
-        # BLOK KE-3 KOLOM KIRI: Daily Follow-up (Elastic/Complain) ATAU Nested Breakdown Cabang->TID (OUT Flm/DF Repeat)
+        # 3RD BLOCK LEFT: Daily Follow-up (Elastic/Complain) OR Nested Branch->TID Breakdown (OUT Flm/DF Repeat)
         if current_cat in ["ELASTIC", "COMPLAIN"]:
             nat_fup_pill = (
-                "<span class='nat-pill' title='Ringkasan Summary_Monitoring_Cash bersifat agregat nasional'>Nasional</span>"
+                "<span class='nat-pill' title='Summary_Monitoring_Cash represents national aggregate data'>National</span>"
                 if is_branch_mode
                 else ""
             )
@@ -1421,8 +1421,8 @@ elif menu_pilihan in kategori_valid:
                         for _, row in df_followup_view.iterrows()
                     ])
                 else:
-                    html_t3_rows = "<tr><td colspan='5'>Data Kosong</td></tr>"
-                table_structure = f"<tr><th style='text-align: left; width: 50%;'>STATUS</th><th>Pending</th><th>Done</th><th>Total</th><th>% TL</th></tr>{html_t3_rows}"
+                    html_t3_rows = "<tr><td colspan='5'>No Data Available</td></tr>"
+                table_structure = f"<tr><th style='text-align: left; width: 50%;'>STATUS</th><th>Pending</th><th>Done</th><th>Total</th><th>% Done</th></tr>{html_t3_rows}"
             elif current_cat == "COMPLAIN":
                 if not df_followup_view.empty:
                     total_rows = len(df_followup_view)
@@ -1439,9 +1439,9 @@ elif menu_pilihan in kategori_valid:
                                 f"<tr><td style='text-align:left;'>{esc(row.iloc[0])}</td>"
                                 f"<td>{fmt_vis(row.iloc[1], True)}</td><td>{fmt_vis(row.iloc[2], True)}</td></tr>"
                             )
-                    html_t3_rows += "<tr><td colspan='5' style='text-align:left; font-size: 9.5px; color:#64748B; background-color: #F8FAFC;'>Source : Summary_Monitoring_Cash</td></tr>"
+                    html_t3_rows += "<tr><td colspan='5' style='text-align:left; font-size: 9.5px; color:#64748B; background-color: #F8FAFC;'>Source: Summary_Monitoring_Cash</td></tr>"
                 else:
-                    html_t3_rows = "<tr><td colspan='5'>Data Kosong</td></tr>"
+                    html_t3_rows = "<tr><td colspan='5'>No Data Available</td></tr>"
                 table_structure = (
                     f"<tr><th style='text-align: left; width: 36%;'>STATUS</th>"
                     f"<th>{prev_meta['short']}</th><th>{curr_meta['short']}</th>"
@@ -1474,34 +1474,34 @@ elif menu_pilihan in kategori_valid:
             )
             st.markdown(html_breakdown, unsafe_allow_html=True)
 
-        # FORM CATATAN EVALUASI (POLOS TANPA PLACEHOLDER, IKON MINI SAVE RATA KANAN)
+        # EVALUATION NOTES FORM (CLEAN NO-PLACEHOLDER, RIGHT-ALIGNED MINI SAVE ICON)
         existing_note = notes_map.get(
             (selected_period, notes_cat_key.lower()),
             {"analisa": "", "solusi": "", "updated_at": ""},
         )
         save_tooltip = (
-            f"Simpan ke WebApp_Notes (Terakhir: {existing_note['updated_at']})"
+            f"Save to WebApp_Notes (Last updated: {existing_note['updated_at']})"
             if existing_note["updated_at"]
-            else "Simpan ke WebApp_Notes"
+            else "Save to WebApp_Notes"
         )
 
         st.markdown(
-            f"<div class='section-title'>Catatan Evaluasi — {menu_pilihan} ({curr_meta['label']})</div>",
+            f"<div class='section-title'>Evaluation Notes — {menu_pilihan} ({curr_meta['label']})</div>",
             unsafe_allow_html=True,
         )
         with st.form(key=f"form_notes_{selected_period}_{notes_cat_key}", clear_on_submit=False):
-            st.markdown("<div class='note-label'>Analisa kenaikan TID &gt; 3 kali Secara Umum :</div>", unsafe_allow_html=True)
+            st.markdown("<div class='note-label'>General Root Cause Analysis (TID &gt; 3 times):</div>", unsafe_allow_html=True)
             input_analisa = st.text_area(
-                "Analisa",
+                "Analysis",
                 value=existing_note["analisa"],
                 key=f"ta_analisa_{selected_period}_{notes_cat_key}",
                 placeholder="",
                 label_visibility="collapsed",
                 height=64,
             )
-            st.markdown("<div class='note-label'>Solusi Perbaikan :</div>", unsafe_allow_html=True)
+            st.markdown("<div class='note-label'>Corrective Action Plan:</div>", unsafe_allow_html=True)
             input_solusi = st.text_area(
-                "Solusi",
+                "ActionPlan",
                 value=existing_note["solusi"],
                 key=f"ta_solusi_{selected_period}_{notes_cat_key}",
                 placeholder="",
@@ -1513,26 +1513,26 @@ elif menu_pilihan in kategori_valid:
             if submitted:
                 has_existing = bool(existing_note["analisa"].strip() or existing_note["solusi"].strip())
                 if input_analisa.strip() == "" and input_solusi.strip() == "" and not has_existing:
-                    st.toast("Catatan masih kosong.", icon="⚠️")
+                    st.toast("Notes are still empty.", icon="⚠️")
                 else:
                     try:
                         saved_ts = save_webapp_note(selected_period, notes_cat_key, input_analisa, input_solusi)
-                        st.toast(f"Catatan tersimpan ({saved_ts})", icon="✅")
+                        st.toast(f"Notes saved ({saved_ts})", icon="✅")
                         st.rerun()
                     except Exception as e:
-                        st.error(f"Gagal simpan ke WebApp_Notes: {e}")
+                        st.error(f"Failed to save to WebApp_Notes: {e}")
 
     with col_spacer:
         st.empty()
 
-    # ==================== KOLOM KANAN ====================
+    # ==================== RIGHT COLUMN ====================
     with col_right:
         if is_branch_mode and not df_top_tid.empty:
             filt_hits = int(df_top_tid[sort_col].sum())
             filt_tids = len(df_top_tid)
             wk_tag = selected_week if selected_week != "TOTAL" else f"Σ {curr_meta['short']}"
-            tid_badge_html = f"<span class='filter-pill'>{esc(selected_branch)} • {esc(wk_tag)}: {filt_hits} hit • {filt_tids} TID</span>"
-            slm_badge_html = f"<span class='filter-pill'>{esc(selected_branch)} • {filt_tids} TID</span>"
+            tid_badge_html = f"<span class='filter-pill'>{esc(selected_branch)} • {esc(wk_tag)}: {filt_hits} hits • {filt_tids} TIDs</span>"
+            slm_badge_html = f"<span class='filter-pill'>{esc(selected_branch)} • {filt_tids} TIDs</span>"
         elif is_branch_mode:
             tid_badge_html = f"<span class='filter-pill'>{esc(selected_branch)}</span>"
             slm_badge_html = f"<span class='filter-pill'>{esc(selected_branch)}</span>"
@@ -1540,7 +1540,7 @@ elif menu_pilihan in kategori_valid:
             tid_badge_html = ""
             slm_badge_html = ""
 
-        # TOP PROBLEM TERMINAL IDs + TOMBOL MINI 📅 KRONOLOGI (GAYA B: MENTOK KANAN, SEJAJAR KIRI)
+        # TOP PROBLEM TERMINAL IDs + MINI BUTTON 📅 TIMELINE (STYLE B: RIGHT-ALIGNED)
         c_tt_title, c_tt_btn = st.columns([7.8, 2.2], vertical_alignment="center")
         with c_tt_title:
             st.markdown(
@@ -1551,7 +1551,7 @@ elif menu_pilihan in kategori_valid:
             )
         with c_tt_btn:
             if not df_top_tid.empty:
-                if st.button("📅 Kronologi", key=f"btn_trigger_kron_{cat_slug}", help="Cek rincian tanggal, jam capture WIB, & tipe problem per TID"):
+                if st.button("📅 Timeline", key=f"btn_trigger_kron_{cat_slug}", help="View incident dates, capture times (WIB), & problem types per TID"):
                     wk_disp = selected_week if selected_week != "TOTAL" else f"Σ {curr_meta['short']}"
                     tid_opts_meta = [
                         (tid_k, f"{tid_k} — {r['Location']} ({r['Branch']}) • {wk_disp}: {int(r[sort_col])}x")
@@ -1602,11 +1602,11 @@ elif menu_pilihan in kategori_valid:
                 f"<tr><td>{i}</td><td class='tid-strong'>{esc(tid)}</td>"
                 f"<td style='text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:130px;' title='{esc(df_top_tid.loc[tid, 'Location'])}'>{esc(df_top_tid.loc[tid, 'Location'])}</td>"
                 f"<td style='text-align:left;'>{esc(dict_slm_tgl.get(tid, '-'))}</td>"
-                f"<td style='text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:150px;' title='{esc(dict_slm_act.get(tid, 'Belum ada log visit teknisi terbaru'))}'>{esc(dict_slm_act.get(tid, 'Belum ada log visit teknisi terbaru'))}</td></tr>"
+                f"<td style='text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:150px;' title='{esc(dict_slm_act.get(tid, 'No recent technician visit log'))}'>{esc(dict_slm_act.get(tid, 'No recent technician visit log'))}</td></tr>"
                 for i, tid in enumerate(df_top_tid.index, 1)
             ])
         else:
-            html_t5_rows = "<tr><td colspan='5'>No Data</td></tr>"
+            html_t5_rows = "<tr><td colspan='5'>No Data Available</td></tr>"
 
         st.markdown(
             f"<div class='table-scroll'><table class='dash-table'>"
@@ -1616,10 +1616,10 @@ elif menu_pilihan in kategori_valid:
             unsafe_allow_html=True,
         )
 
-        # TOP PROBLEM BRANCHES (BENCHMARK NASIONAL + GRAFIK CORPORATE 140px LINEAR)
+        # TOP PROBLEM BRANCHES (NATIONAL BENCHMARK + 140px LINEAR CHART)
         col_b_title, col_b_switch = st.columns([6.8, 3.2], vertical_alignment="center")
         with col_b_title:
-            nat_br_pill = "<span class='nat-pill'>Benchmark Nasional</span>" if is_branch_mode else ""
+            nat_br_pill = "<span class='nat-pill'>National Benchmark</span>" if is_branch_mode else ""
             st.markdown(
                 f"<div class='section-title-row'><div class='section-title-left'><span class='section-title' style='margin-bottom:0;'>Top {esc(menu_pilihan)} Problem Branches</span>{nat_br_pill}</div></div>",
                 unsafe_allow_html=True,
@@ -1627,7 +1627,7 @@ elif menu_pilihan in kategori_valid:
         with col_b_switch:
             branch_sort_mode = st.radio(
                 "SortBranch",
-                ["Volume", "Rasio"],
+                ["Volume", "Ratio"],
                 horizontal=True,
                 index=0,
                 key=f"branch_sort_{current_cat}",
@@ -1635,7 +1635,7 @@ elif menu_pilihan in kategori_valid:
             )
 
         if not df_top_branch.empty:
-            if branch_sort_mode == "Rasio":
+            if branch_sort_mode == "Ratio":
                 df_top_branch = df_top_branch.sort_values(
                     by=["RATIO", sort_col, "TOTAL"], ascending=[False, False, False]
                 )
@@ -1662,7 +1662,7 @@ elif menu_pilihan in kategori_valid:
             l_p = prev_meta["short"] if col_prev == "PREV" else col_prev
             x_labels = df_chart.index.tolist()
 
-            if branch_sort_mode == "Rasio":
+            if branch_sort_mode == "Ratio":
                 y_p = [
                     round(float(r[col_prev]) / float(r["TID_COUNT"]), 2) if r["TID_COUNT"] > 0 else 0.0
                     for _, r in df_chart.iterrows()
@@ -1674,8 +1674,8 @@ elif menu_pilihan in kategori_valid:
                 text_p = [f"{v:.2f}" if v > 0 else "" for v in y_p]
                 text_c = [f"{v:.2f}" if v > 0 else "" for v in y_c]
                 max_y = max(max(y_p, default=0.0), max(y_c, default=0.0), 0.1)
-                lbl_p_name = f"{l_p} (Hit/TID)"
-                lbl_c_name = f"{col_curr} (Hit/TID)"
+                lbl_p_name = f"{l_p} (Hits/TID)"
+                lbl_c_name = f"{col_curr} (Hits/TID)"
             else:
                 y_p = df_chart[col_prev].tolist()
                 y_c = df_chart[col_curr].tolist()
@@ -1745,7 +1745,7 @@ elif menu_pilihan in kategori_valid:
             st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
 
         ratio_hdr_lbl = f"Ratio ({selected_week})" if selected_week != "TOTAL" else "Ratio (Σ)"
-        ratio_hdr_tip = f"Rasio per ATM kelolaan ({sort_col} ÷ TID Count) | Avg Nasional: {nat_avg_ratio:.2f}"
+        ratio_hdr_tip = f"Ratio per managed ATM ({sort_col} ÷ TID Count) | National Avg: {nat_avg_ratio:.2f}"
 
         if not df_top_branch.empty:
             html_t6_rows = ""
@@ -1775,7 +1775,7 @@ elif menu_pilihan in kategori_valid:
             f"<tr>"
             f"<th style='width:5%;'>No</th>"
             f"<th style='width:10%;' title='{esc(pop_scope_branch_tip)}'>TID Count</th>"
-            f"<th style='text-align:left; width:21%;'>Branch_Name</th>"
+            f"<th style='text-align:left; width:21%;'>Branch Name</th>"
             f"<th>{prev_meta['short']}</th><th>W1</th><th>W2</th><th>W3</th><th>W4</th>"
             f"<th>Σ {curr_meta['short']}</th>"
             f"<th style='width:11%;' title='{esc(ratio_hdr_tip)}'>{esc(ratio_hdr_lbl)}</th>"
@@ -1784,9 +1784,9 @@ elif menu_pilihan in kategori_valid:
         )
 
 # ==========================================
-# 9. HALAMAN LOGISTIC (DARI SUPPORT_SS_ID)
+# 9. LOGISTICS PAGE (FROM SUPPORT_SS_ID)
 # ==========================================
-elif menu_pilihan == "Logistic":
+elif menu_pilihan == "Logistics":
     @st.cache_data(ttl=900, show_spinner=False)
     def load_logistic_block(worksheet_name, block_index):
         try:
@@ -1824,12 +1824,12 @@ elif menu_pilihan == "Logistic":
             df = df.loc[:, ~df.columns.duplicated()]
             return df
         except Exception as e:
-            st.error(f"Gagal Load Block Logistik {worksheet_name}: {e}")
+            st.error(f"Failed to load Logistics block '{worksheet_name}': {e}")
             return pd.DataFrame()
 
     def render_logistic_table(df, title):
         if df.empty:
-            st.warning(f"Bah! Data {title} kosong!")
+            st.warning(f"No data available for {title}.")
             return
 
         st.markdown(f"<div class='section-title'>{title}</div>", unsafe_allow_html=True)
@@ -1857,40 +1857,40 @@ elif menu_pilihan == "Logistic":
 
     tab_log_utama = st.radio(
         "MainTab",
-        ["Stock Sparepart", "Stock Cassette", "Preventive Maintenance (PM)"],
+        ["Spare Parts Stock", "Cassette Stock", "Preventive Maintenance (PM)"],
         horizontal=True,
         label_visibility="collapsed",
     )
     st.markdown("<div style='height:4px;'></div>", unsafe_allow_html=True)
 
-    if tab_log_utama == "Stock Sparepart":
+    if tab_log_utama == "Spare Parts Stock":
         sub_tab_spare = st.radio("SubSpare", ["Hyosung", "Wincor", "NCR"], horizontal=True, label_visibility="collapsed")
         if sub_tab_spare == "Hyosung":
-            render_logistic_table(load_logistic_block("Stock_Sparepart", 0), "Data Stock Sparepart Hyosung")
+            render_logistic_table(load_logistic_block("Stock_Sparepart", 0), "Hyosung Spare Parts Inventory")
         elif sub_tab_spare == "Wincor":
-            render_logistic_table(load_logistic_block("Stock_Sparepart", 1), "Data Stock Sparepart Wincor")
+            render_logistic_table(load_logistic_block("Stock_Sparepart", 1), "Wincor Spare Parts Inventory")
         elif sub_tab_spare == "NCR":
-            render_logistic_table(load_logistic_block("Stock_Sparepart", 2), "Data Stock Sparepart NCR")
+            render_logistic_table(load_logistic_block("Stock_Sparepart", 2), "NCR Spare Parts Inventory")
 
-    elif tab_log_utama == "Stock Cassette":
-        sub_tab_cass = st.radio("SubCass", ["Stock Kaset", "Monitoring Kaset Rusak"], horizontal=True, label_visibility="collapsed")
+    elif tab_log_utama == "Cassette Stock":
+        sub_tab_cass = st.radio("SubCass", ["Cassette Inventory", "Damaged Cassette Monitoring"], horizontal=True, label_visibility="collapsed")
         col_tabel, _ = st.columns([8.5, 1.5])
         with col_tabel:
-            if sub_tab_cass == "Stock Kaset":
+            if sub_tab_cass == "Cassette Inventory":
                 df_log = load_logistic_block("Stock_Cassete_Weekly", 0)
                 df_log.columns = [str(c).replace(" GOOD ", "<br>GOOD ") for c in df_log.columns]
-                render_logistic_table(df_log, "Inventory Stock Kaset (Weekly)")
-            elif sub_tab_cass == "Monitoring Kaset Rusak":
+                render_logistic_table(df_log, "Weekly Cassette Stock Inventory")
+            elif sub_tab_cass == "Damaged Cassette Monitoring":
                 df_log = load_logistic_block("Stock_Cassete_Weekly", 1)
-                render_logistic_table(df_log, "Laporan Monitoring Kaset Rusak")
+                render_logistic_table(df_log, "Damaged Cassette Monitoring Report")
 
     elif tab_log_utama == "Preventive Maintenance (PM)":
-        sub_tab_pm = st.radio("SubPM", ["PM Triwulan", "PM Cassette"], horizontal=True, label_visibility="collapsed")
+        sub_tab_pm = st.radio("SubPM", ["Quarterly PM", "Cassette PM"], horizontal=True, label_visibility="collapsed")
         col_tabel, _ = st.columns([6, 4])
         with col_tabel:
-            if sub_tab_pm == "PM Triwulan":
-                render_logistic_table(load_logistic_block("Preventive_Maintenance", 0), "Jadwal PM Triwulan ATM")
-            elif sub_tab_pm == "PM Cassette":
-                render_logistic_table(load_logistic_block("Preventive_Maintenance", 1), "Monitoring PM Cassette")
+            if sub_tab_pm == "Quarterly PM":
+                render_logistic_table(load_logistic_block("Preventive_Maintenance", 0), "ATM Quarterly PM Schedule")
+            elif sub_tab_pm == "Cassette PM":
+                render_logistic_table(load_logistic_block("Preventive_Maintenance", 1), "Cassette PM Monitoring")
 else:
-    st.info("Pilih salah satu Kategori Monitoring di Menu Navigasi atas.")
+    st.info("Please select a monitoring category from the top navigation menu.")
