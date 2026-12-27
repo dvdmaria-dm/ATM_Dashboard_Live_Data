@@ -3,12 +3,12 @@ import streamlit.components.v1 as components
 
 
 def inject_corporate_css():
-    """Tema Corporate Executive V14.3 (Fix Clean Alignment — Zero Overlap):
-    - Hapus total selector :has(...) yang bocor ke kolom luar (fix DF Repeat, OUT Flm & MRI)
-    - Netralkan margin-bottom: -1rem bawaan stMarkdown Streamlit agar judul & label tidak ketindih
-    - Naikkan max-height .table-scroll ke 172px agar 5 baris Top Problem tampil utuh
-    - Pertahankan 100% hasil bersih V14.2: tanpa bulatan radio, tanpa lahan kosong atas,
-      tombol Refresh sejajar 36px, & tombol Gaya B mentok rata kanan
+    """Corporate Executive Theme V14.3 (Clean Alignment — Zero Overlap):
+    - Removes outer-column leaking :has(...) selectors (fixes DF Repeat, OUT Flm & MRI)
+    - Neutralizes Streamlit's default stMarkdown negative bottom margin to prevent overlap
+    - Sets .table-scroll max-height to 172px so 5 Top Problem rows display cleanly
+    - Preserves V14.2 layout: hidden radio circles, zero top dead-space,
+      36px aligned Refresh button, and right-aligned Style B action buttons
     """
     st.markdown(
         """
@@ -31,7 +31,7 @@ def inject_corporate_css():
                 --bad-txt: #B91C1C;
             }
 
-            /* SIKAT LAHAN KOSONG PALING ATAS & FOOTER BAWAAN STREAMLIT */
+            /* REMOVE STREAMLIT DEFAULT TOP HEADER & FOOTER */
             header[data-testid="stHeader"],
             div[data-testid="stDecoration"],
             div[data-testid="stToolbar"],
@@ -50,7 +50,7 @@ def inject_corporate_css():
                 font-family: 'Inter', 'Segoe UI', -apple-system, sans-serif;
             }
 
-            /* RAPATKAN GAP VERTIKAL & NETRALKAN MARGIN NEGATIF BAWAAN stMarkdown (ANTI-TINDIH) */
+            /* TIGHTEN VERTICAL GAP & NEUTRALIZE DEFAULT stMarkdown MARGINS (ANTI-OVERLAP) */
             .block-container div[data-testid="stVerticalBlock"] {
                 gap: 0.35rem !important;
             }
@@ -69,7 +69,7 @@ def inject_corporate_css():
                 margin-bottom: 0px !important;
             }
 
-            /* HILANGKAN GARIS & PANAH SCROLLBAR (TETAP LICIN DI-SCROLL) */
+            /* HIDE SCROLLBAR LINES & ARROWS WHILE KEEPING SMOOTH SCROLL */
             .table-scroll,
             .drill-table-wrap,
             .modal-table-wrap,
@@ -86,7 +86,7 @@ def inject_corporate_css():
                 height: 0 !important;
             }
 
-            /* ==================== TABEL CORPORATE EXECUTIVE ==================== */
+            /* ==================== CORPORATE EXECUTIVE TABLES ==================== */
             .table-scroll {
                 max-height: 172px;
                 overflow-y: auto;
@@ -149,7 +149,7 @@ def inject_corporate_css():
                 color: var(--bri-blue);
             }
 
-            /* Highlight baris cabang aktif pada Top Problem Branches */
+            /* Highlight selected branch row in Top Problem Branches */
             .dash-table tr.branch-selected td {
                 background-color: #FFF7ED !important;
                 color: #0F172A !important;
@@ -162,7 +162,7 @@ def inject_corporate_css():
                 color: #B44A10 !important;
             }
 
-            /* ==================== PILLS & BADGES (TINGGI SERAGAM 24px KIRI-KANAN) ==================== */
+            /* ==================== PILLS & BADGES (UNIFORM 24px HEIGHT LEFT-RIGHT) ==================== */
             .section-title-row {
                 display: flex;
                 align-items: center;
@@ -268,7 +268,7 @@ def inject_corporate_css():
             .ratio-badge.low { background-color: #DCFCE7; color: #15803D; }
             .ratio-badge.na { background-color: transparent; color: #94A3B8; font-weight: 500; }
 
-            /* ==================== NESTED ACCORDION BREAKDOWN (0 ms TANPA RERUN) ==================== */
+            /* ==================== NESTED ACCORDION BREAKDOWN (0 ms ZERO-RERUN) ==================== */
             details.breakdown-acc {
                 margin-bottom: 4px;
                 border-radius: 7px;
@@ -480,7 +480,7 @@ def inject_corporate_css():
                 padding: 3.5px 3px;
             }
 
-            /* ==================== TABEL LOGISTIC ==================== */
+            /* ==================== LOGISTIC TABLES ==================== */
             .log-table {
                 width: 100%;
                 border-collapse: separate;
@@ -528,7 +528,7 @@ def inject_corporate_css():
                 line-height: 1.3;
             }
 
-            /* ==================== CONTROLS TOP BAR & TOMBOL PEMICU (GAYA B — ANTI-BOCOR) ==================== */
+            /* ==================== TOP BAR CONTROLS & TRIGGER BUTTONS (STYLE B — ZERO LEAK) ==================== */
             div[data-baseweb="select"] > div {
                 font-size: 11.5px !important;
                 font-weight: 600 !important;
@@ -541,7 +541,7 @@ def inject_corporate_css():
                 border-color: #CBD5E1 !important;
             }
 
-            /* Default tombol Streamlit */
+            /* Default Streamlit button */
             div[data-testid="stButton"] button {
                 min-height: 28px !important;
                 height: auto !important;
@@ -560,7 +560,7 @@ def inject_corporate_css():
                 border-color: var(--bri-navy) !important;
             }
 
-            /* Khusus Tombol Refresh atas sejajar penuh 36px dengan dropdown & Fullscreen */
+            /* Top Refresh Button aligned 36px with dropdowns & Fullscreen */
             div[data-testid="stElementContainer"].st-key-btn_top_refresh,
             div[data-testid="stElementContainer"].st-key-btn_top_refresh > div[data-testid="stButton"] {
                 width: 100% !important;
@@ -577,7 +577,7 @@ def inject_corporate_css():
                 line-height: 1 !important;
             }
 
-            /* GAYA B: Hanya target stElementContainer tombol sendiri (NOL bocor ke kolom utama) */
+            /* STYLE B: Targets only the button's own stElementContainer (zero outer leak) */
             div[data-testid="stElementContainer"][class*="st-key-btn_trigger_"] {
                 width: 100% !important;
                 display: flex !important;
@@ -622,7 +622,7 @@ def inject_corporate_css():
                 color: #FFFFFF !important;
             }
 
-            /* ==================== RADIO NAVIGATION TABS & SEGMENTED SWITCH (SAPU BERSIH BULATAN 1.52+) ==================== */
+            /* ==================== RADIO NAVIGATION TABS & SEGMENTED SWITCH (STREAMLIT 1.52+) ==================== */
             div[data-testid="stRadio"] div[role="radiogroup"] label input[type="radio"] {
                 position: absolute !important;
                 opacity: 0 !important;
@@ -656,7 +656,7 @@ def inject_corporate_css():
                 margin-left: 0px !important;
             }
 
-            /* Gaya Tab Navigasi Utama & Sub-Tab Logistic */
+            /* Main Navigation Tabs & Logistic Sub-Tabs */
             div[data-testid="stRadio"] div[role="radiogroup"] {
                 display: flex !important;
                 flex-direction: row !important;
@@ -699,7 +699,7 @@ def inject_corporate_css():
                 color: #FFFFFF !important;
             }
 
-            /* Mini Switch Segmented Pill (SortBranch mentok kanan, direct-child saja — anti-bocor) */
+            /* Mini Segmented Pill Switch (SortBranch right-aligned, direct-child only) */
             div[data-testid="stElementContainer"]:has(> div[data-testid="stRadio"] div[role="radiogroup"][aria-label="SortBranch"]) {
                 width: 100% !important;
                 display: flex !important;
@@ -763,7 +763,7 @@ def inject_corporate_css():
                 color: #FFFFFF !important;
             }
 
-            /* ==================== STYLING POP-UP @st.dialog (CORPORATE V14) ==================== */
+            /* ==================== @st.dialog POP-UP STYLING (CORPORATE V14) ==================== */
             div[role="dialog"] {
                 border-radius: 12px !important;
                 border: 1px solid var(--border) !important;
@@ -895,7 +895,7 @@ def inject_corporate_css():
                 box-shadow: inset 0 -2px 0 var(--bri-orange);
             }
 
-            /* Badges Kronologi & Pola di dalam Pop-up */
+            /* Timeline & Pattern Badges inside Pop-up */
             .tid-wk-pill {
                 display: inline-block;
                 font-size: 9.8px;
@@ -972,7 +972,7 @@ def inject_corporate_css():
                 padding-top: 2px;
             }
 
-            /* ==================== FORM CATATAN EVALUASI (POLOS + IKON MINI SAVE) ==================== */
+            /* ==================== EVALUATION NOTES FORM (CLEAN + MINI SAVE ICON) ==================== */
             .stTextArea textarea {
                 font-size: 11px !important;
                 border: 1px solid #DDE6F0 !important;
@@ -1163,7 +1163,7 @@ def inject_corporate_css():
             .status-dot.fallback { background-color: #EF4444; box-shadow: 0 0 8px #EF4444; }
             .status-dot.unknown { background-color: #F59E0B; box-shadow: 0 0 8px #F59E0B; }
 
-            /* ==================== RESPONSIVE MOBILE ==================== */
+            /* ==================== MOBILE RESPONSIVE ==================== */
             @media screen and (max-width: 768px) {
                 .main-header { flex-direction: column; align-items: flex-start; gap: 8px; height: auto; padding-bottom: 12px; }
                 .info-ticker-container { max-width: 100%; margin-left: 0; width: 100%; }
@@ -1190,7 +1190,7 @@ def inject_corporate_css():
 
 
 def render_fullscreen_button():
-    """Tombol toggle Fullscreen elegan sejajar 36px dengan dropdown Cabang, Bulan & Week."""
+    """Fullscreen toggle button aligned 36px with Branch, Period & Week dropdowns."""
     components.html(
         """
         <!DOCTYPE html>
@@ -1234,7 +1234,7 @@ def render_fullscreen_button():
           </style>
         </head>
         <body>
-          <button class="fs-btn" id="fsBtn" onclick="toggleFS()" title="Mode Layar Penuh (Fullscreen)">
+          <button class="fs-btn" id="fsBtn" onclick="toggleFS()" title="Toggle Fullscreen Mode">
             <span id="fsIcon">&#x26F6;</span>
             <span id="fsLabel">Fullscreen</span>
           </button>
@@ -1274,13 +1274,13 @@ def render_fullscreen_button():
                     var p = elem.requestFullscreen();
                     if (p && p.catch) {
                       p.catch(function() {
-                        alert('Browser membatasi Fullscreen otomatis di dalam iframe. Tekan F11 di keyboard untuk layar penuh.');
+                        alert('Browser restricts automatic Fullscreen inside an iframe. Press F11 on your keyboard for fullscreen mode.');
                       });
                     }
                   } else if (elem.webkitRequestFullscreen) {
                     elem.webkitRequestFullscreen();
                   } else {
-                    alert('Tekan tombol F11 di keyboard untuk masuk mode layar penuh.');
+                    alert('Press F11 on your keyboard to enter fullscreen mode.');
                   }
                 } else {
                   if (doc.exitFullscreen) {
@@ -1290,7 +1290,7 @@ def render_fullscreen_button():
                   }
                 }
               } catch (err) {
-                alert('Browser membatasi Fullscreen otomatis. Tekan tombol F11 di keyboard untuk layar penuh.');
+                alert('Browser restricts automatic Fullscreen. Press F11 on your keyboard for fullscreen mode.');
               }
             }
 
