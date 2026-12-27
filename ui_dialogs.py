@@ -5,7 +5,7 @@ import pandas as pd
 import streamlit as st
 
 # ==========================================
-# KONSTANTA & HELPER MANDIRI (ANTI-CIRCULAR)
+# CONSTANTS & STANDALONE HELPERS (ANTI-CIRCULAR)
 # ==========================================
 OUT_FLM_CANONICAL_ORDER = ["CO DF", "CO", "DF", "OFF", "CR", "CARD READER", "EPP"]
 DF_REPEAT_CANONICAL_ORDER = ["CO DF", "DF"]
@@ -19,12 +19,13 @@ PROBLEM_DISPLAY_MAP = {
     "CR": "CR",
     "CARD READER": "Card Reader",
     "EPP": "EPP",
-    "LAINNYA": "Lainnya",
+    "LAINNYA": "Other",
+    "OTHER": "Other",
 }
 
 WEEK_RANK = {"W1": 1, "W2": 2, "W3": 3, "W4": 4}
-DAY_SHORT_ID = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"]  # weekday(): Mon=0..Sun=6
-TIER_LABEL_MAP = {"tgt3": "> 3 kali", "t23": "2-3 kali", "t1": "1 kali"}
+DAY_SHORT_EN = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]  # weekday(): Mon=0..Sun=6
+TIER_LABEL_MAP = {"tgt3": "> 3 times", "t23": "2-3 times", "t1": "1 time"}
 
 
 def _esc(val):
@@ -66,7 +67,7 @@ def _format_active_date_label(day_num, curr_meta):
         mo = int(curr_meta.get("month", 1))
         short_mo = str(curr_meta.get("short", ""))
         dt = datetime(yr, mo, d_int)
-        day_name = DAY_SHORT_ID[dt.weekday()]
+        day_name = DAY_SHORT_EN[dt.weekday()]
         return f"{day_name}, {d_int:02d} {short_mo} {yr}"
     except Exception:
         short_fallback = curr_meta.get("short", "")
@@ -84,8 +85,8 @@ def _matches_tier(val, tier_key):
 
 
 # ==========================================
-# 1. NESTED <details> BREAKDOWN PROBLEM TYPE
-#    (Tipe Problem -> Tabel Ranking Cabang -> Klik Cabang Buka Daftar TID, 0 ms)
+# 1. NESTED <details> PROBLEM TYPE BREAKDOWN
+#    (Problem Type -> Branch Ranking Table -> Click Branch for TID List, 0 ms)
 # ==========================================
 def build_problem_breakdown_html(
     title_label,
@@ -105,10 +106,10 @@ def build_problem_breakdown_html(
     dict_slm_act,
     branch_tag="",
 ):
-    """Accordion Breakdown Problem Type (Instan 0 ms tanpa rerun Python):
-    - Mode Nasional: Ringkasan Problem Type -> Klik Tipe Problem -> Tabel Peringkat Cabang
-      (urut Week aktif terbesar) + Nested <details> per Cabang untuk bedah Daftar TID.
-    - Mode 1 Cabang: Ringkasan Problem Type -> Klik Tipe Problem -> Langsung Daftar TID cabang tsb.
+    """Problem Type Breakdown Accordion (Instant 0 ms without Python rerun):
+    - National Mode: Problem Type Summary -> Click Problem Type -> Branch Ranking Table
+      (sorted by highest active Week) + Nested <details> per Branch for TID drilldown.
+    - Single Branch Mode: Problem Type Summary -> Click Problem Type -> Direct TID List.
     """
     include_sla = cat_upper == "OUT FLM"
     include_night = cat_upper == "OUT FLM"
@@ -121,9 +122,9 @@ def build_problem_breakdown_html(
 
     if not has_curr_detail:
         info_msg = (
-            "Belum ada data problem pada periode/minggu/cabang terpilih."
+            "No problem data available for the selected period/week/branch."
             if df_curr_m.empty
-            else "Rincian Detail Problem tersedia mulai periode Desember 2026."
+            else "Detailed problem breakdown is available starting December 2026."
         )
         return (
             f"<details class='breakdown-acc'>"
@@ -136,7 +137,7 @@ def build_problem_breakdown_html(
         )
 
     df_c = df_curr_m.copy()
-    df_c["PROB_KEY"] = df_c["DETAIL_PROBLEM"].apply(lambda x: x if x != "" else "LAINNYA")
+    df_c["PROB_KEY"] = df_c["DETAIL_PROBLEM"].apply(lambda x: x if x != "" else "OTHER")
 
     pivot_bd = df_c.pivot_table(
         index="PROB_KEY", columns="WEEK_CLN", values="VAL_METRIC", aggfunc="sum", fill_value=0
@@ -151,7 +152,7 @@ def build_problem_breakdown_html(
 
     if has_prev_detail:
         df_p = df_prev_m.copy()
-        df_p["PROB_KEY"] = df_p["DETAIL_PROBLEM"].apply(lambda x: x if x != "" else "LAINNYA")
+        df_p["PROB_KEY"] = df_p["DETAIL_PROBLEM"].apply(lambda x: x if x != "" else "OTHER")
         prev_map = df_p.groupby("PROB_KEY")["VAL_METRIC"].sum().astype(int).to_dict()
         all_keys = pivot_bd.index.union(pd.Index(list(prev_map.keys())))
         pivot_bd = pivot_bd.reindex(all_keys, fill_value=0)
@@ -164,11 +165,12 @@ def build_problem_breakdown_html(
 
     present_keys = list(pivot_bd.index)
     ordered_keys = [k for k in canonical_order if k in present_keys]
-    extra_keys = [k for k in present_keys if k not in canonical_order and k != "LAINNYA"]
+    extra_keys = [k for k in present_keys if k not in canonical_order and k not in ("OTHER", "LAINNYA")]
     extra_keys.sort(key=lambda k: (-int(pivot_bd.loc[k, "TOTAL"]), k))
     ordered_keys.extend(extra_keys)
-    if "LAINNYA" in present_keys:
-        ordered_keys.append("LAINNYA")
+    for tail_k in ("LAINNYA", "OTHER"):
+        if tail_k in present_keys:
+            ordered_keys.append(tail_k)
 
     pivot_bd = pivot_bd.loc[ordered_keys]
 
@@ -190,8 +192,8 @@ def build_problem_breakdown_html(
         f"{sla_th}{prev_th}"
         f"<th>W1</th><th>W2</th><th>W3</th><th>W4</th>"
         f"<th>Σ {_esc(curr_short)}</th>"
-        f"<th title='Jumlah TID unik yang terkena tipe problem ini'>Unik TID</th>"
-        f"<th title='Proporsi terhadap Σ {_esc(curr_short)}'>% Share</th>"
+        f"<th title='Number of unique TIDs affected by this problem type'>Unique TID</th>"
+        f"<th title='Proportion of Σ {_esc(curr_short)}'>% Share</th>"
         f"</tr>"
     )
 
@@ -201,7 +203,7 @@ def build_problem_breakdown_html(
         share_pct = f"{(row['TOTAL'] / grand_total) * 100:.1f}%" if grand_total > 0 and row["TOTAL"] > 0 else ""
 
         if include_sla:
-            sla_val, sla_cls = ("30m", "fast") if prob_key in OUT_FLM_30M_SET else ("2j", "std")
+            sla_val, sla_cls = ("30m", "fast") if prob_key in OUT_FLM_30M_SET else ("2h", "std")
             sla_td = f"<td><span class='sla-pill {sla_cls}'>{sla_val}</span></td>"
         else:
             sla_td = ""
@@ -234,7 +236,7 @@ def build_problem_breakdown_html(
         f"<td>{_fmt_vis(grand_w3, show_w3)}</td>"
         f"<td>{_fmt_vis(grand_w4, show_w4)}</td>"
         f"<td class='highlight-sum'>{_fmt_vis(grand_total, True)}</td>"
-        f"<td style='font-weight: 800; color: #071D3B;' title='Total TID unik keseluruhan'>{_fmt_vis(grand_uniq_tid, True)}</td>"
+        f"<td style='font-weight: 800; color: #071D3B;' title='Total overall unique TIDs'>{_fmt_vis(grand_uniq_tid, True)}</td>"
         f"<td style='font-weight: 800; color: #0D4785;'>{tot_share}</td>"
         f"</tr>"
     )
@@ -248,7 +250,7 @@ def build_problem_breakdown_html(
 
     sort_wk_col = "TOTAL" if selected_week == "TOTAL" else selected_week
     wk_share_lbl = "% Share" if selected_week == "TOTAL" else f"% {_esc(selected_week)}"
-    night_th = "<th style='width: 8%;' title='Hit pada jam 21:00-06:00 WIB'>Mlm</th>" if include_night else ""
+    night_th = "<th style='width: 8%;' title='Hits during 21:00-06:00 WIB'>Night</th>" if include_night else ""
 
     def render_tid_subtable(df_tids_piv, show_branch_col=True):
         br_th = "<th style='text-align: left; width: 15%;'>Branch</th>" if show_branch_col else ""
@@ -256,7 +258,7 @@ def build_problem_breakdown_html(
         t_rows = ""
         for idx_n, (tid_val, t_row) in enumerate(df_tids_piv.iterrows(), 1):
             slm_tgl = dict_slm_tgl.get(tid_val, "-")
-            slm_act = dict_slm_act.get(tid_val, "Belum ada log visit terbaru")
+            slm_act = dict_slm_act.get(tid_val, "No recent technician visit log")
             row_tip = f"TID {tid_val} | {t_row['Location']} | SLM Visit: {slm_tgl} — {slm_act}"
             br_td = f"<td style='text-align: left; white-space: nowrap;'>{_esc(t_row['Branch'])}</td>" if show_branch_col else ""
             night_td = (
@@ -337,20 +339,20 @@ def build_problem_breakdown_html(
         sub_uniq = len(piv_tid)
         avg_hit = (sub_total / sub_uniq) if sub_uniq > 0 else 0.0
         sla_pill_html = (
-            ("<span class='sla-pill fast'>30m</span>" if prob_key in OUT_FLM_30M_SET else "<span class='sla-pill std'>2j</span>")
+            ("<span class='sla-pill fast'>30m</span>" if prob_key in OUT_FLM_30M_SET else "<span class='sla-pill std'>2h</span>")
             if include_sla
             else ""
         )
         avg_cls = " warn" if avg_hit >= 3.0 else ""
         chips_html = (
-            f"<span class='drill-chip'>{sub_total} hit</span>"
-            f"<span class='drill-chip'>{sub_uniq} TID</span>"
-            f"<span class='drill-chip{avg_cls}' title='Rata-rata hit per TID unik'>Avg {avg_hit:.1f}x</span>"
+            f"<span class='drill-chip'>{sub_total} hits</span>"
+            f"<span class='drill-chip'>{sub_uniq} TIDs</span>"
+            f"<span class='drill-chip{avg_cls}' title='Average hits per unique TID'>Avg {avg_hit:.1f}x</span>"
         )
         if include_night:
             chips_html += (
-                f"<span class='drill-chip night' title='{total_night} dari {sub_total} hit terjadi pukul 21:00-06:00 WIB'>"
-                f"Malam {night_pct:.0f}%</span>"
+                f"<span class='drill-chip night' title='{total_night} of {sub_total} hits occurred between 21:00-06:00 WIB'>"
+                f"Night {night_pct:.0f}%</span>"
             )
 
         if is_branch_mode:
@@ -403,17 +405,17 @@ def build_problem_breakdown_html(
                     wk_chip_txt = f"Σ {curr_short}: {int(br_r['TOTAL'])} ({share_str})"
 
                 mlm_br_chip = (
-                    f"<span class='drill-chip night'>Mlm {int(br_r['NIGHT'])}</span>"
+                    f"<span class='drill-chip night'>Night {int(br_r['NIGHT'])}</span>"
                     if include_night and int(br_r["NIGHT"]) > 0
                     else ""
                 )
                 br_nested_html += (
                     f"<details class='branch-drill'>"
-                    f"<summary title='Klik untuk lihat daftar TID {_esc(label)} di {_esc(br_name)}'>"
+                    f"<summary title='Click to view {_esc(label)} TID list in {_esc(br_name)}'>"
                     f"<span class='drill-left'><span class='br-rank-num'>#{br_idx}</span><span class='br-rank-name'>{_esc(br_name)}</span></span>"
                     f"<span class='drill-right'>"
                     f"<span class='drill-chip warn'>{_esc(wk_chip_txt)}</span>"
-                    f"<span class='drill-chip'>{int(br_r['UNIQ_TID'])} TID</span>"
+                    f"<span class='drill-chip'>{int(br_r['UNIQ_TID'])} TIDs</span>"
                     f"{mlm_br_chip}"
                     f"<span class='drill-chevron'>&#9662;</span>"
                     f"</span>"
@@ -430,7 +432,7 @@ def build_problem_breakdown_html(
                 f"<th style='text-align: left; width: 24%;'>Branch</th>"
                 f"<th>W1</th><th>W2</th><th>W3</th><th>W4</th>"
                 f"<th>Σ {_esc(curr_short)}</th>"
-                f"<th>Unik TID</th>"
+                f"<th>Unique TID</th>"
                 f"<th>{wk_share_lbl}</th>"
                 f"{night_th}"
                 f"</tr>{br_table_rows}</table></div>"
@@ -438,15 +440,15 @@ def build_problem_breakdown_html(
             inner_html = (
                 f"{br_rank_table_html}"
                 f"<div class='branch-drill-hdr'>"
-                f"<span>Bedah TID per Cabang (Klik Nama Cabang)</span>"
-                f"<span style='font-weight: 500; text-transform: none;'>Hover baris TID untuk lihat SLM Visit</span>"
+                f"<span>TID Drilldown by Branch (Click Branch Name)</span>"
+                f"<span style='font-weight: 500; text-transform: none;'>Hover TID row to view SLM Visit</span>"
                 f"</div>"
                 f"{br_nested_html}"
             )
 
         drill_blocks_html += (
             f"<details class='prob-drill'>"
-            f"<summary title='Klik untuk lihat ranking cabang &amp; bedah TID tipe {_esc(label)}'>"
+            f"<summary title='Click to view branch ranking &amp; TID drilldown for {_esc(label)}'>"
             f"<span class='drill-left'>{sla_pill_html}<span>{_esc(label)}</span></span>"
             f"<span class='drill-right'>{chips_html}<span class='drill-chevron'>&#9662;</span></span>"
             f"</summary>"
@@ -457,8 +459,8 @@ def build_problem_breakdown_html(
     drill_section_html = ""
     if drill_blocks_html:
         sort_lbl = f"Σ {curr_short}" if selected_week == "TOTAL" else selected_week
-        hdr_left = "Bedah Detail per TID (Klik Tipe Problem)" if is_branch_mode else "Bedah Ranking Cabang &amp; TID (Klik Tipe Problem)"
-        hdr_right = "Hover baris TID untuk SLM Visit" if is_branch_mode else f"Urut Ranking Cabang {_esc(sort_lbl)} Terbesar"
+        hdr_left = "Detail Drilldown by TID (Click Problem Type)" if is_branch_mode else "Branch Ranking &amp; TID Drilldown (Click Problem Type)"
+        hdr_right = "Hover TID row for SLM Visit" if is_branch_mode else f"Sorted by Highest {_esc(sort_lbl)} Branch Ranking"
         drill_section_html = (
             f"<div class='drill-section-hdr'>"
             f"<span>{hdr_left}</span>"
@@ -467,10 +469,10 @@ def build_problem_breakdown_html(
             f"{drill_blocks_html}"
         )
 
-    badge_text = f"{len(ordered_keys)} Tipe • {grand_total} Hit • {grand_uniq_tid} TID"
+    badge_text = f"{len(ordered_keys)} Types • {grand_total} Hits • {grand_uniq_tid} TIDs"
     return (
         f"<details class='breakdown-acc'>"
-        f"<summary title='Klik untuk buka/tutup rincian jenis problem &amp; ranking cabang/TID'>"
+        f"<summary title='Click to expand/collapse problem type breakdown &amp; branch/TID ranking'>"
         f"<span style='display:flex; align-items:center; gap:6px;'><span class='acc-title'>{_esc(title_label)}</span>{branch_pill_html}</span>"
         f"<span class='acc-right'><span class='acc-badge'>{_esc(badge_text)}</span><span class='acc-chevron'>&#9662;</span></span>"
         f"</summary>"
@@ -483,7 +485,7 @@ def build_problem_breakdown_html(
 
 
 # ==========================================
-# 2. RENDERER KRONOLOGI TANGGAL & JAM TID (SHARED)
+# 2. TID DATE & TIME TIMELINE RENDERER (SHARED)
 # ==========================================
 def _render_tid_chronology_body(
     cat_label,
@@ -506,15 +508,15 @@ def _render_tid_chronology_body(
     loc = loc_map.get(tid_val, "-")
     br = br_map.get(tid_val, "-")
     slm_date = dict_slm_tgl.get(tid_val, "-")
-    slm_act = dict_slm_act.get(tid_val, "Belum ada log visit teknisi terbaru")
+    slm_act = dict_slm_act.get(tid_val, "No recent technician visit log")
 
     st.markdown(
         f"<div class='modal-banner'>"
         f"<div class='modal-banner-top'>"
         f"<span class='modal-cat-pill'>{_esc(badge_label)}</span>"
-        f"<span class='modal-banner-title'>Kronologi TID {_esc(tid_val)}</span>"
+        f"<span class='modal-banner-title'>TID Timeline — {_esc(tid_val)}</span>"
         f"</div>"
-        f"<div class='modal-banner-sub'><strong>{_esc(loc)}</strong> &nbsp;&bull;&nbsp; Cabang: <strong>{_esc(br)}</strong></div>"
+        f"<div class='modal-banner-sub'><strong>{_esc(loc)}</strong> &nbsp;&bull;&nbsp; Branch: <strong>{_esc(br)}</strong></div>"
         f"</div>",
         unsafe_allow_html=True,
     )
@@ -525,7 +527,7 @@ def _render_tid_chronology_body(
         if has_wk_toggle:
             all_lbl = f"All {curr_meta['short']}"
             scope_choice = st.radio(
-                "ScopeKronologi",
+                "TimelineScope",
                 [focus_week, all_lbl],
                 horizontal=True,
                 index=0,
@@ -553,7 +555,7 @@ def _render_tid_chronology_body(
                 day_num = int(r["DAY_NUM"]) if "DAY_NUM" in df_tid.columns and pd.notna(r["DAY_NUM"]) else 0
                 wk = str(r["WEEK_CLN"] or "")
                 hhmm = str(r["TIME_HHMM"] or "") if "TIME_HHMM" in df_tid.columns else ""
-                prob = str(r["DETAIL_PROBLEM"] or "") or "LAINNYA"
+                prob = str(r["DETAIL_PROBLEM"] or "") or "OTHER"
 
                 dk = (day_num, wk)
                 if dk not in day_groups:
@@ -606,16 +608,16 @@ def _render_tid_chronology_body(
             )
 
         if not rows_html:
-            rows_html = f"<tr><td colspan='5' style='padding:14px; color:#64748B; font-style:italic;'>Tidak ada kejadian pada {_esc(scope_choice)}.</td></tr>"
+            rows_html = f"<tr><td colspan='5' style='padding:14px; color:#64748B; font-style:italic;'>No incidents recorded in {_esc(scope_choice)}.</td></tr>"
 
         table_html = (
             f"<div class='modal-table-wrap'><table class='dash-table modal-table'>"
             f"<tr>"
-            f"<th style='text-align:left; width:22%;'>Tanggal</th>"
+            f"<th style='text-align:left; width:22%;'>Date</th>"
             f"<th style='width:9%;'>Week</th>"
-            f"<th style='width:10%;'>Hit</th>"
-            f"<th style='text-align:left; width:35%;'>Jam Capture (WIB)</th>"
-            f"<th style='text-align:left; width:24%;'>Jenis Problem</th>"
+            f"<th style='width:10%;'>Hits</th>"
+            f"<th style='text-align:left; width:35%;'>Capture Time (WIB)</th>"
+            f"<th style='text-align:left; width:24%;'>Problem Type</th>"
             f"</tr>{rows_html}</table></div>"
         )
     else:
@@ -633,7 +635,7 @@ def _render_tid_chronology_body(
                     distinct_days.add(d_num)
                 daily_rows.append((d_num, str(r["WEEK_CLN"]), cnt))
 
-        metric_hdr = "Jumlah Complain" if cat_upper == "COMPLAIN" else "Jumlah Kejadian"
+        metric_hdr = "Complaints" if cat_upper == "COMPLAIN" else "Incidents"
         rows_html = ""
         for d_num, wk, cnt in daily_rows:
             pct_str = f"{(cnt / total_hits) * 100:.1f}%" if total_hits > 0 else ""
@@ -648,24 +650,25 @@ def _render_tid_chronology_body(
                 f"</tr>"
             )
         if not rows_html:
-            rows_html = f"<tr><td colspan='4' style='padding:14px; color:#64748B; font-style:italic;'>Tidak ada kejadian pada {_esc(scope_choice)}.</td></tr>"
+            rows_html = f"<tr><td colspan='4' style='padding:14px; color:#64748B; font-style:italic;'>No incidents recorded in {_esc(scope_choice)}.</td></tr>"
 
         table_html = (
             f"<div class='modal-table-wrap'><table class='dash-table modal-table'>"
             f"<tr>"
-            f"<th style='text-align:left; width:42%;'>Tanggal</th>"
+            f"<th style='text-align:left; width:42%;'>Date</th>"
             f"<th style='width:16%;'>Week</th>"
             f"<th style='width:24%;'>{metric_hdr}</th>"
-            f"<th style='width:18%;'>Proporsi</th>"
+            f"<th style='width:18%;'>Share</th>"
             f"</tr>{rows_html}</table></div>"
         )
 
-    hit_unit = "Complain" if cat_upper == "COMPLAIN" else "Kejadian"
+    hit_unit = "Complaints" if cat_upper == "COMPLAIN" else "Incidents"
+    day_cnt_lbl = "1 Day" if len(distinct_days) == 1 else f"{len(distinct_days)} Days"
     if is_out_flm and total_hits > 0 and total_night > 0:
         night_pct_round = round((total_night / total_hits) * 100)
         night_chip = (
-            f"<span class='modal-chip night' title='Kejadian pukul 21:00-06:00 WIB'>"
-            f"Jam Malam: {total_night}x ({night_pct_round}%)</span>"
+            f"<span class='modal-chip night' title='Incidents between 21:00-06:00 WIB'>"
+            f"Night Shift: {total_night}x ({night_pct_round}%)</span>"
         )
     else:
         night_chip = ""
@@ -674,7 +677,7 @@ def _render_tid_chronology_body(
         st.markdown(
             f"<div class='modal-kpi-row'>"
             f"<span class='modal-chip accent'>{_esc(scope_choice)}: {total_hits:,} {hit_unit}</span>"
-            f"<span class='modal-chip'>dalam {len(distinct_days)} Hari</span>"
+            f"<span class='modal-chip'>across {day_cnt_lbl}</span>"
             f"{night_chip}"
             f"</div>",
             unsafe_allow_html=True,
@@ -682,7 +685,7 @@ def _render_tid_chronology_body(
 
     st.markdown(
         f"<div class='modal-slm-strip'>"
-        f"<span class='modal-slm-tag'>SLM Visit Terakhir</span>"
+        f"<span class='modal-slm-tag'>Last SLM Visit</span>"
         f"<strong>{_esc(slm_date)}</strong>"
         f"<span style='color:#B6C6D8;'>|</span>"
         f"<span>{_esc(slm_act)}</span>"
@@ -692,17 +695,17 @@ def _render_tid_chronology_body(
     st.markdown(table_html, unsafe_allow_html=True)
 
     foot_note = (
-        "Chip jam biru tua = Jam Malam (21:00-06:00 WIB) • Angka merah = ≥ 3x dalam sehari"
+        "Dark blue time chips = Night Shift (21:00-06:00 WIB) • Red counts = ≥ 3x in a single day"
         if is_out_flm
-        else f"Angka merah = ≥ 3x dalam sehari • Sumber: AIMS_Master_V2 ({curr_meta['label']})"
+        else f"Red counts = ≥ 3x in a single day • Source: AIMS_Master_V2 ({curr_meta['label']})"
     )
     st.markdown(f"<div class='modal-foot-note'>{_esc(foot_note)}</div>", unsafe_allow_html=True)
 
 
 # ==========================================
-# 3. POP-UP DIALOG KRONOLOGI TID (4 HIGHLIGHT & MRI)
+# 3. TID TIMELINE POP-UP DIALOG (4 HIGHLIGHTS & MRI)
 # ==========================================
-@st.dialog("Kronologi Kejadian TID", width="large")
+@st.dialog("TID Incident Timeline", width="large")
 def show_tid_chronology_dialog(
     cat_label,
     cat_upper,
@@ -716,9 +719,9 @@ def show_tid_chronology_dialog(
     dict_slm_act,
     is_mri=False,
 ):
-    """Pop-up tengah layar untuk cek kronologi tanggal, jam capture WIB, & jenis problem per TID."""
+    """Center-screen modal to inspect incident dates, capture times (WIB), and problem types per TID."""
     if not tid_options_meta:
-        st.info("Belum ada daftar TID pada periode/minggu/cabang terpilih.")
+        st.info("No TID list available for the selected period/week/branch.")
         return
 
     tid_list = [item[0] for item in tid_options_meta]
@@ -726,7 +729,7 @@ def show_tid_chronology_dialog(
     mri_tag = "mri" if is_mri else "hl"
 
     chosen_tid = st.selectbox(
-        "Pilih TID yang ingin dibedah kronologinya",
+        "Select a TID to inspect its timeline",
         options=tid_list,
         format_func=lambda t: label_map.get(t, t),
         index=0,
@@ -751,8 +754,8 @@ def show_tid_chronology_dialog(
 
 
 # ==========================================
-# 4. POP-UP DIALOG BEDAH RISK TIER + DETEKTOR KAMBUHAN
-#    (Dengan lompat 2 arah ke Kronologi TID + tombol ← Kembali ke Tier)
+# 4. RISK TIER DRILLDOWN DIALOG + RECURRENCE DETECTOR
+#    (2-way jump to TID Timeline + ← Back to Tiers button)
 # ==========================================
 def _tier_jump_to_tid(tid_val, focus_wk):
     st.session_state["_tier_dlg_subview"] = "tid"
@@ -764,7 +767,7 @@ def _tier_back_to_list():
     st.session_state["_tier_dlg_subview"] = "tier"
 
 
-@st.dialog("Bedah TID Risk Tiers", width="large")
+@st.dialog("TID Risk Tiers Drilldown", width="large")
 def show_risk_tier_dialog(
     cat_label,
     cat_upper,
@@ -781,11 +784,11 @@ def show_risk_tier_dialog(
     dict_slm_act,
     branch_tag="",
 ):
-    """Pop-up Bedah Risk Tier V14 (4 Slide Highlight):
-    - Pareto otomatis + Pilih Kolom (Prev / W1-W4 / Σ) + Pilih Tier (>3x / 2-3x / 1x)
-    - Detektor Pola Kambuhan (Langganan >3x, Aktif Tiap Minggu, Eskalasi, Kasus Baru, Carry-Over Nov, Long-Aging 1H)
-    - Tab Per TID (sorot sel merah >3) | Per Cabang
-    - Lompat langsung ke Kronologi Tanggal TID & tombol ← Kembali ke Tier
+    """Risk Tier Drilldown Modal V14 (4 Highlight Slides):
+    - Automatic Pareto + Column Picker (Prev / W1-W4 / Σ) + Tier Picker (>3x / 2-3x / 1x)
+    - Recurrence Pattern Detector (Chronic >3x, Active Every Week, Escalating, New Cases, Carry-Over, 1D Long-Aging)
+    - By TID tab (highlights >3 cells in red) | By Branch tab
+    - Direct jump to TID Incident Timeline & ← Back to Tiers button
     """
     subview = st.session_state.get("_tier_dlg_subview", "tier")
     if subview == "tid":
@@ -793,7 +796,7 @@ def show_risk_tier_dialog(
         focus_wk = st.session_state.get("_tier_dlg_focus_wk", selected_week)
         c_back, _ = st.columns([2.6, 7.4])
         with c_back:
-            st.button("← Kembali ke Tier", key="btn_back_to_tier_modal", on_click=_tier_back_to_list)
+            st.button("← Back to Tiers", key="btn_back_to_tier_modal", on_click=_tier_back_to_list)
         if tid_jump:
             _render_tid_chronology_body(
                 cat_label=cat_label,
@@ -832,14 +835,14 @@ def show_risk_tier_dialog(
 
     all_tids = sorted(set(piv.index.tolist()) | set(prev_map.keys()))
     if not all_tids:
-        st.info("Belum ada data TID pada kategori/cabang terpilih.")
+        st.info("No TID data available for the selected category/branch.")
         return
 
     visible_weeks = [w for w in active_weeks if w in present_weeks] if present_weeks else active_weeks
     eval_weeks = visible_weeks if visible_weeks else active_weeks
 
     col_options = ["cum"] + [w for w in ["W1", "W2", "W3", "W4"] if w in active_weeks] + ["prev"]
-    cum_lbl = f"Σ {curr_meta['short']} (s/d {selected_week})" if selected_week != "TOTAL" else f"Σ {curr_meta['short']}"
+    cum_lbl = f"Σ {curr_meta['short']} (thru {selected_week})" if selected_week != "TOTAL" else f"Σ {curr_meta['short']}"
     col_label_map = {
         "cum": cum_lbl,
         "W1": f"W1 {curr_meta['short']}",
@@ -852,7 +855,7 @@ def show_risk_tier_dialog(
     c_col, c_tier, c_tab = st.columns([3.4, 2.8, 3.8])
     with c_col:
         col_key = st.selectbox(
-            "Periode / Kolom",
+            "Period / Column",
             options=col_options,
             format_func=lambda k: col_label_map.get(k, k),
             index=0,
@@ -861,7 +864,7 @@ def show_risk_tier_dialog(
         )
     with c_tier:
         tier_key = st.selectbox(
-            "Tiering",
+            "Risk Tier",
             options=["tgt3", "t23", "t1"],
             format_func=lambda k: f"Tier: {TIER_LABEL_MAP[k]}",
             index=0,
@@ -871,7 +874,7 @@ def show_risk_tier_dialog(
     with c_tab:
         active_tab = st.radio(
             "TierTab",
-            ["Per TID", "Per Cabang"],
+            ["By TID", "By Branch"],
             horizontal=True,
             index=0,
             key=f"tier_tab_{cat_upper}_{selected_week}",
@@ -932,18 +935,18 @@ def show_risk_tier_dialog(
 
                 if had_prior_gt3:
                     flags["repeatGt3"] = True
-                    badges.append(("Kambuhan >3x", "red"))
+                    badges.append(("Recurring >3x", "red"))
                 elif had_prior_any:
                     flags["escalate"] = True
-                    badges.append(("Eskalasi" if tier_key == "tgt3" else "Berulang", "orange"))
+                    badges.append(("Escalating" if tier_key == "tgt3" else "Repeated", "orange"))
                 else:
                     flags["newCase"] = True
-                    badges.append((f"Baru {col_key}", "blue"))
+                    badges.append((f"New in {col_key}", "blue"))
 
                 if all_prior_act:
                     flags["everyWeek"] = True
                     if not had_prior_gt3:
-                        badges.append(("Tiap Minggu", "orange"))
+                        badges.append(("Every Week", "orange"))
                 if prev_v > 3:
                     flags["carryNov"] = True
                     badges.append((f"Carry {prev_meta['short']}", "purple"))
@@ -953,38 +956,38 @@ def show_risk_tier_dialog(
                     badges.append((f"Carry {prev_meta['short']} >3x", "purple"))
                 elif prev_v > 0:
                     flags["escalate"] = True
-                    badges.append((f"Lanjut {prev_meta['short']}", "orange"))
+                    badges.append((f"Cont. {prev_meta['short']}", "orange"))
                 else:
                     flags["newCase"] = True
-                    badges.append(("Baru W1", "blue"))
+                    badges.append(("New in W1", "blue"))
         elif col_key == "cum":
             if gt3_wks >= 2:
                 flags["repeatGt3"] = True
-                badges.append((f"Langganan >3x ({gt3_wks} Mg)", "red"))
+                badges.append((f"Chronic >3x ({gt3_wks} Wks)", "red"))
             if len(eval_weeks) >= 2 and act_wks == len(eval_weeks):
                 flags["everyWeek"] = True
-                badges.append(("Tiap Minggu", "orange"))
+                badges.append(("Every Week", "orange"))
             if prev_v > 3:
                 flags["carryNov"] = True
                 badges.append((f"Carry {prev_meta['short']}", "purple"))
             if act_wks == 1 and target_v > 3:
                 flags["singleSpike"] = True
-                badges.append(("Lonjakan 1 Mg", "blue"))
+                badges.append(("1-Wk Spike", "blue"))
         elif col_key == "prev":
             if cum_v > 3:
                 flags["stillGt3"] = True
-                badges.append((f"Masih >3x {curr_meta['short']}", "red"))
+                badges.append((f"Still >3x {curr_meta['short']}", "red"))
             elif cum_v > 0:
                 flags["stillActive"] = True
-                badges.append(("Turun (1-3x)", "orange"))
+                badges.append(("Reduced (1-3x)", "orange"))
             else:
                 flags["resolved"] = True
-                badges.append(("Tuntas (0)", "teal"))
+                badges.append(("Resolved (0)", "teal"))
 
         if is_out_flm and col_key != "prev" and tier_key != "t1" and day_cnt > 0:
             if day_cnt == 1:
                 flags["longAging"] = True
-                badges.append(("1H Long-Aging", "indigo"))
+                badges.append(("1D Long-Aging", "indigo"))
             else:
                 flags["multiDay"] = True
 
@@ -994,7 +997,7 @@ def show_risk_tier_dialog(
                 "location": loc_map.get(tid, "-"),
                 "branch": br_map.get(tid, "-"),
                 "visit_date": dict_slm_tgl.get(tid, "-"),
-                "action": dict_slm_act.get(tid, "Belum ada log visit terbaru"),
+                "action": dict_slm_act.get(tid, "No recent technician visit log"),
                 "prev": prev_v,
                 "W1": w1,
                 "W2": w2,
@@ -1011,10 +1014,10 @@ def show_risk_tier_dialog(
 
     items.sort(key=lambda x: (-x["target"], -x["gt3_wks"], -x["cum"], -x["prev"], x["tid"]))
 
-    scope_sub = f"Cabang: {branch_tag}" if branch_tag else "Skala Nasional"
+    scope_sub = f"Branch: {branch_tag}" if branch_tag else "National Scale"
     tier_lbl = TIER_LABEL_MAP[tier_key]
     pareto_pct = (tier_total_hits / total_scope_col_hits * 100.0) if total_scope_col_hits > 0 else 0.0
-    hit_unit = "complain" if cat_upper == "COMPLAIN" else "hit"
+    hit_unit = "complaints" if cat_upper == "COMPLAIN" else "hits"
     cat_pill_cls = "modal-cat-pill risk-red" if tier_key == "tgt3" else "modal-cat-pill"
     pareto_chip_cls = "modal-chip danger" if tier_key == "tgt3" else "modal-chip accent"
 
@@ -1022,9 +1025,9 @@ def show_risk_tier_dialog(
         f"<div class='modal-banner'>"
         f"<div class='modal-banner-top'>"
         f"<span class='{cat_pill_cls}'>{_esc(cat_label)} &bull; {_esc(tier_lbl)}</span>"
-        f"<span class='modal-banner-title'>Bedah Risk Tier — {_esc(col_label_map[col_key])}</span>"
+        f"<span class='modal-banner-title'>Risk Tier Drilldown — {_esc(col_label_map[col_key])}</span>"
         f"</div>"
-        f"<div class='modal-banner-sub'><strong>{_esc(scope_sub)}</strong> &nbsp;&bull;&nbsp; Deteksi TID langganan &gt;3x lintas minggu &amp; carry-over</div>"
+        f"<div class='modal-banner-sub'><strong>{_esc(scope_sub)}</strong> &nbsp;&bull;&nbsp; Detects chronic &gt;3x TIDs across weeks &amp; carry-over trends</div>"
         f"</div>",
         unsafe_allow_html=True,
     )
@@ -1032,43 +1035,43 @@ def show_risk_tier_dialog(
     def cnt_flag(fk):
         return sum(1 for it in items if it["flags"].get(fk))
 
-    filter_defs = [("all", f"Semua ({len(items)})")]
+    filter_defs = [("all", f"All ({len(items)})")]
     if is_weekly_col:
         if cur_col_rank >= 2:
-            lbl_esc = "Eskalasi (1-3x)" if tier_key == "tgt3" else "Berulang"
+            lbl_esc = "Escalating (1-3x)" if tier_key == "tgt3" else "Repeated"
             filter_defs.extend([
-                ("repeatGt3", f"🔴 Kambuhan >3x ({cnt_flag('repeatGt3')})"),
+                ("repeatGt3", f"🔴 Recurring >3x ({cnt_flag('repeatGt3')})"),
                 ("escalate", f"🟠 {lbl_esc} ({cnt_flag('escalate')})"),
-                ("newCase", f"🔵 Kasus Baru ({cnt_flag('newCase')})"),
-                ("everyWeek", f"🟠 Tiap Minggu ({cnt_flag('everyWeek')})"),
+                ("newCase", f"🔵 New Cases ({cnt_flag('newCase')})"),
+                ("everyWeek", f"🟠 Every Week ({cnt_flag('everyWeek')})"),
                 ("carryNov", f"🟣 Carry {prev_meta['short']} ({cnt_flag('carryNov')})"),
             ])
         else:
             filter_defs.extend([
                 ("carryNov", f"🟣 Carry {prev_meta['short']} >3x ({cnt_flag('carryNov')})"),
-                ("escalate", f"🟠 Lanjut {prev_meta['short']} ({cnt_flag('escalate')})"),
-                ("newCase", f"🔵 Kasus Baru ({cnt_flag('newCase')})"),
+                ("escalate", f"🟠 Cont. {prev_meta['short']} ({cnt_flag('escalate')})"),
+                ("newCase", f"🔵 New Cases ({cnt_flag('newCase')})"),
             ])
     elif col_key == "cum":
         filter_defs.extend([
-            ("repeatGt3", f"🔴 Langganan >3x ≥2Mg ({cnt_flag('repeatGt3')})"),
-            ("everyWeek", f"🟠 Aktif Tiap Minggu ({cnt_flag('everyWeek')})"),
+            ("repeatGt3", f"🔴 Chronic >3x ≥2Wks ({cnt_flag('repeatGt3')})"),
+            ("everyWeek", f"🟠 Active Every Week ({cnt_flag('everyWeek')})"),
             ("carryNov", f"🟣 Carry-Over {prev_meta['short']} ({cnt_flag('carryNov')})"),
         ])
         if tier_key == "tgt3":
-            filter_defs.append(("singleSpike", f"🔵 Lonjakan 1 Mg ({cnt_flag('singleSpike')})"))
+            filter_defs.append(("singleSpike", f"🔵 1-Wk Spike ({cnt_flag('singleSpike')})"))
     elif col_key == "prev":
         filter_defs.extend([
-            ("stillGt3", f"🔴 Masih >3x {curr_meta['short']} ({cnt_flag('stillGt3')})"),
-            ("stillActive", f"🟠 Turun 1-3x ({cnt_flag('stillActive')})"),
-            ("resolved", f"🟢 Tuntas 0 ({cnt_flag('resolved')})"),
+            ("stillGt3", f"🔴 Still >3x {curr_meta['short']} ({cnt_flag('stillGt3')})"),
+            ("stillActive", f"🟠 Reduced 1-3x ({cnt_flag('stillActive')})"),
+            ("resolved", f"🟢 Resolved 0 ({cnt_flag('resolved')})"),
         ])
 
     show_day_split = is_out_flm and col_key != "prev" and tier_key != "t1"
     if show_day_split:
         filter_defs.extend([
-            ("longAging", f"🌙 1H Long-Aging ({cnt_flag('longAging')})"),
-            ("multiDay", f"📅 Lintas Hari ≥2H ({cnt_flag('multiDay')})"),
+            ("longAging", f"🌙 1D Long-Aging ({cnt_flag('longAging')})"),
+            ("multiDay", f"📅 Multi-Day ≥2D ({cnt_flag('multiDay')})"),
         ])
 
     f_keys = [fd[0] for fd in filter_defs]
@@ -1076,7 +1079,7 @@ def show_risk_tier_dialog(
 
     if hasattr(st, "pills"):
         picked_f = st.pills(
-            "FilterPola",
+            "PatternFilter",
             options=f_keys,
             format_func=lambda k: f_labels[k],
             default="all",
@@ -1087,7 +1090,7 @@ def show_risk_tier_dialog(
         active_filter = picked_f if picked_f in f_labels else "all"
     else:
         active_filter = st.selectbox(
-            "Filter Pola",
+            "Pattern Filter",
             options=f_keys,
             format_func=lambda k: f_labels[k],
             index=0,
@@ -1097,18 +1100,18 @@ def show_risk_tier_dialog(
 
     base_filtered = [it for it in items if active_filter == "all" or it["flags"].get(active_filter)]
 
-    internal_br = "Semua Cabang"
-    if active_tab == "Per TID" and not branch_tag and base_filtered:
+    internal_br = "All Branches"
+    if active_tab == "By TID" and not branch_tag and base_filtered:
         br_counts_int = {}
         for it in base_filtered:
             br_counts_int[it["branch"]] = br_counts_int.get(it["branch"], 0) + 1
-        br_opts_int = ["Semua Cabang"] + sorted(br_counts_int.keys(), key=lambda b: (-br_counts_int[b], b))
+        br_opts_int = ["All Branches"] + sorted(br_counts_int.keys(), key=lambda b: (-br_counts_int[b], b))
         c_kpi_l, c_br_int = st.columns([6.8, 3.2])
         with c_br_int:
             internal_br = st.selectbox(
-                "FilterCabangModal",
+                "ModalBranchFilter",
                 options=br_opts_int,
-                format_func=lambda b: "Semua Cabang" if b == "Semua Cabang" else f"{b} ({br_counts_int[b]} TID)",
+                format_func=lambda b: "All Branches" if b == "All Branches" else f"{b} ({br_counts_int[b]} TIDs)",
                 index=0,
                 key=f"tier_br_int_{cat_upper}_{col_key}_{tier_key}_{active_filter}",
                 label_visibility="collapsed",
@@ -1118,26 +1121,26 @@ def show_risk_tier_dialog(
 
     filtered_items = (
         [it for it in base_filtered if it["branch"] == internal_br]
-        if internal_br != "Semua Cabang"
+        if internal_br != "All Branches"
         else base_filtered
     )
 
     tampil_chip = (
-        f"<span class='modal-chip accent'>Tampil: {len(filtered_items):,} TID</span>"
-        if (active_filter != "all" or internal_br != "Semua Cabang")
+        f"<span class='modal-chip accent'>Showing: {len(filtered_items):,} TIDs</span>"
+        if (active_filter != "all" or internal_br != "All Branches")
         else ""
     )
     with c_kpi_l:
         st.markdown(
             f"<div class='modal-kpi-row'>"
-            f"<span class='{pareto_chip_cls}'>{len(items):,} TID ({_esc(tier_lbl)})</span>"
-            f"<span class='modal-chip'>Pareto: {tier_total_hits:,} dari {total_scope_col_hits:,} {hit_unit} ({pareto_pct:.1f}%)</span>"
+            f"<span class='{pareto_chip_cls}'>{len(items):,} TIDs ({_esc(tier_lbl)})</span>"
+            f"<span class='modal-chip'>Pareto: {tier_total_hits:,} of {total_scope_col_hits:,} {hit_unit} ({pareto_pct:.1f}%)</span>"
             f"{tampil_chip}"
             f"</div>",
             unsafe_allow_html=True,
         )
 
-    if active_tab == "Per Cabang":
+    if active_tab == "By Branch":
         br_agg = {}
         for it in base_filtered:
             bn = it["branch"]
@@ -1155,8 +1158,8 @@ def show_risk_tier_dialog(
 
         br_sorted = sorted(br_agg.items(), key=lambda kv: (-kv[1]["tid_cnt"], -kv[1]["hits"], kv[0]))
         denom_t = len(base_filtered)
-        la_th = "<th style='width:13%;'>1H Long-Aging</th>" if show_day_split else ""
-        tot_metric_lbl = "Complain" if cat_upper == "COMPLAIN" else "Hit"
+        la_th = "<th style='width:13%;'>1D Long-Aging</th>" if show_day_split else ""
+        tot_metric_lbl = "Complaints" if cat_upper == "COMPLAIN" else "Hits"
         br_rows_html = ""
         for idx_b, (bn, g) in enumerate(br_sorted, 1):
             pct_t = f"{(g['tid_cnt'] / denom_t) * 100:.1f}%" if denom_t > 0 else ""
@@ -1175,18 +1178,18 @@ def show_risk_tier_dialog(
             )
         if not br_rows_html:
             col_span_br = 8 if show_day_split else 7
-            br_rows_html = f"<tr><td colspan='{col_span_br}' style='padding:14px; color:#64748B; font-style:italic;'>Tidak ada data cabang pada filter ini.</td></tr>"
+            br_rows_html = f"<tr><td colspan='{col_span_br}' style='padding:14px; color:#64748B; font-style:italic;'>No branch data matches the selected filter.</td></tr>"
 
         st.markdown(
             f"<div class='modal-table-wrap'><table class='dash-table modal-table'>"
             f"<tr>"
             f"<th style='width:6%;'>No</th>"
             f"<th style='text-align:left; width:26%;'>Branch</th>"
-            f"<th style='width:12%;'>Jumlah TID</th>"
+            f"<th style='width:12%;'>TID Count</th>"
             f"<th style='width:11%;'>% Share</th>"
             f"<th style='width:12%;'>Total {tot_metric_lbl}</th>"
-            f"<th style='width:11%;'>Kambuhan &gt;3x</th>"
-            f"<th style='width:11%;'>Tiap Minggu</th>"
+            f"<th style='width:11%;'>Recurring &gt;3x</th>"
+            f"<th style='width:11%;'>Every Week</th>"
             f"{la_th}"
             f"</tr>{br_rows_html}</table></div>",
             unsafe_allow_html=True,
@@ -1218,7 +1221,7 @@ def show_risk_tier_dialog(
 
             if show_days_col:
                 day_color = "#3730A3" if (it["days"] == 1 and is_out_flm and it["target"] > 3) else "#334155"
-                day_str = f"{it['days']}H" if it["days"] > 0 else "-"
+                day_str = f"{it['days']}D" if it["days"] > 0 else "-"
                 day_td = f"<td style='font-weight:700; color:{day_color};'>{day_str}</td>"
             else:
                 day_td = ""
@@ -1245,9 +1248,9 @@ def show_risk_tier_dialog(
 
         if not tid_rows_html:
             col_span_tid = 13 if show_days_col else 12
-            tid_rows_html = f"<tr><td colspan='{col_span_tid}' style='padding:14px; color:#64748B; font-style:italic;'>Tidak ada TID yang cocok dengan filter terpilih.</td></tr>"
+            tid_rows_html = f"<tr><td colspan='{col_span_tid}' style='padding:14px; color:#64748B; font-style:italic;'>No TIDs match the selected filter.</td></tr>"
 
-        day_th = "<th style='width:5%;' title='Jumlah hari kejadian unik pada kolom terpilih'>Hari</th>" if show_days_col else ""
+        day_th = "<th style='width:5%;' title='Number of unique incident days in the selected column'>Days</th>" if show_days_col else ""
         st.markdown(
             f"<div class='modal-table-wrap'><table class='dash-table modal-table'>"
             f"<tr>"
@@ -1262,8 +1265,8 @@ def show_risk_tier_dialog(
             f"<th class='{wk_th_cls('W4')}' style='width:4.5%;'>W4</th>"
             f"<th class='{wk_th_cls('cum')}' style='width:6%;'>Σ {_esc(curr_meta['short'])}</th>"
             f"{day_th}"
-            f"<th style='text-align:left; width:16%;'>Pola</th>"
-            f"<th style='text-align:left; width:9.5%;' title='Hover tanggal untuk lihat Action SLM Visit terakhir'>SLM Visit</th>"
+            f"<th style='text-align:left; width:16%;'>Pattern</th>"
+            f"<th style='text-align:left; width:9.5%;' title='Hover date to view the latest SLM Visit action'>SLM Visit</th>"
             f"</tr>{tid_rows_html}</table></div>",
             unsafe_allow_html=True,
         )
@@ -1277,7 +1280,7 @@ def show_risk_tier_dialog(
             }
             with c_pick:
                 sel_jump_tid = st.selectbox(
-                    "PilihTIDKronologi",
+                    "SelectTIDTimeline",
                     options=jump_opts,
                     format_func=lambda t: jump_lbls.get(t, t),
                     index=0,
@@ -1287,7 +1290,7 @@ def show_risk_tier_dialog(
             with c_go:
                 focus_for_jump = col_key if is_weekly_col else "TOTAL"
                 st.button(
-                    "📅 Cek Kronologi TID",
+                    "📅 View TID Timeline",
                     key="btn_jump_kronologi_from_tier",
                     use_container_width=True,
                     on_click=_tier_jump_to_tid,
@@ -1295,6 +1298,6 @@ def show_risk_tier_dialog(
                 )
 
     st.markdown(
-        "<div class='modal-foot-note'>Sel <strong style='color:#B91C1C;'>merah</strong> = minggu dengan &gt; 3 kejadian • Hover tanggal SLM Visit untuk melihat Action</div>",
+        "<div class='modal-foot-note'><strong style='color:#B91C1C;'>Red</strong> cells = week with &gt; 3 incidents • Hover SLM Visit date to view Action</div>",
         unsafe_allow_html=True,
     )
