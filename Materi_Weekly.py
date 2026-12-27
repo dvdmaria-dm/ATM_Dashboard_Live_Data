@@ -604,28 +604,40 @@ def load_slm_visit_log():
         sh = client.open_by_key(SLM_SS_ID)
         ws = sh.worksheet("SLM Visit Log")
         data = ws.get("B:F")
-        if not data or len(data) < 2:
-            return {}, {}
+    except Exception as e:
+        st.warning(f"⚠️ Gagal membaca SLM Visit Log eksternal (cek akses Viewer Service Account): {e}")
+        return {}, {}
 
-        visit_map = {}
-        for row in data[1:]:
-            row_pad = row + [""] * (5 - len(row))
+    if not data or len(data) < 2:
+        return {}, {}
+
+    max_valid_year = datetime.now(WIB_TZ).year + 1
+    visit_map = {}
+
+    for row in data[1:]:
+        try:
+            row_pad = row + [""] * max(0, 5 - len(row))
             tid = normalize_tid(row_pad[0])
             if not tid:
                 continue
             dt = parse_flexible_date(row_pad[3], dayfirst_fallback=True)
             if not dt:
                 continue
-            ts = dt.timestamp()
-            if tid not in visit_map or ts >= visit_map[tid][0]:
-                visit_map[tid] = (ts, dt.strftime("%d/%m/%Y"), clean_display_str(row_pad[4]))
 
-        dict_tgl = {tid: v[1] for tid, v in visit_map.items()}
-        dict_act = {tid: (v[2] if v[2] else "Belum ada detail action") for tid, v in visit_map.items()}
-        return dict_tgl, dict_act
-    except Exception as e:
-        st.warning(f"⚠️ Gagal membaca SLM Visit Log eksternal (cek akses Viewer Service Account): {e}")
-        return {}, {}
+            # Bandingkan langsung objek datetime tanpa tzinfo (aman di Windows & Linux, bebas Errno 22)
+            dt_cmp = dt.replace(tzinfo=None)
+            if not (2015 <= dt_cmp.year <= max_valid_year):
+                continue
+
+            tgl_str = f"{dt_cmp.day:02d}/{dt_cmp.month:02d}/{dt_cmp.year:04d}"
+            if tid not in visit_map or dt_cmp >= visit_map[tid][0]:
+                visit_map[tid] = (dt_cmp, tgl_str, clean_display_str(row_pad[4]))
+        except Exception:
+            continue
+
+    dict_tgl = {tid: v[1] for tid, v in visit_map.items()}
+    dict_act = {tid: (v[2] if v[2] else "Belum ada detail action") for tid, v in visit_map.items()}
+    return dict_tgl, dict_act
 
 
 @st.cache_data(ttl=30, show_spinner=False)
