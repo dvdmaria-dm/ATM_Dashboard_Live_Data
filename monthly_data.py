@@ -1,13 +1,12 @@
 # ==============================================================================
 # monthly_data.py
-# Koneksi Modern gspread, Data Loaders (V2 DB, SLM Visit Log, Legacy),
-# dan Fungsi Analitik Berbasis Vektorisasi Pandas
+# Modern gspread Auth, 3-Population Dynamic Fleet Engine (Weekly Standard),
+# Multi-Visit SLM Loader, & Vectorized Analytics
 # ==============================================================================
 
 import urllib.parse
 from datetime import datetime
 import gspread
-import numpy as np
 import pandas as pd
 import streamlit as st
 
@@ -36,7 +35,7 @@ def get_gspread_client():
             return gspread.service_account_from_dict(creds_dict)
         return gspread.service_account(filename="credentials.json")
     except Exception as e:
-        st.toast(f"Otentikasi Google Sheets gagal: {e}", icon="⚠️")
+        st.toast(f"Google Sheets authentication failed: {e}", icon="⚠️")
         return None
 
 
@@ -66,17 +65,23 @@ def _clean_branch(series: pd.Series) -> pd.Series:
     )
 
 
+def _clean_optional_text(val) -> str:
+    txt = str(val).strip() if pd.notna(val) else ""
+    if txt.lower() in ("", "-", "--", "nan", "none", "n/a"):
+        return ""
+    return txt
+
+
 # ==========================================
 # 2. CORE DATA LOADERS (AIMS_MASTER_V2_DB)
 # ==========================================
 @st.cache_data(ttl=1800, show_spinner=False)
 def load_v2_master() -> pd.DataFrame:
-    """Menarik AIMS_Master_V2 (Kolom A-O) dengan pembersihan ketat."""
+    """Loads AIMS_Master_V2 (Columns A-O) with strict type normalization."""
     url = _gviz_csv_url(V2_SPREADSHEET_ID, SHEET_V2_MASTER)
     try:
         df = pd.read_csv(url, low_memory=False)
     except Exception:
-        # Fallback ke gspread jika spreadsheet berstatus private
         client = get_gspread_client()
         if not client:
             return pd.DataFrame()
@@ -87,7 +92,7 @@ def load_v2_master() -> pd.DataFrame:
                 return pd.DataFrame()
             df = pd.DataFrame(raw[1:], columns=raw[0])
         except Exception as e:
-            st.toast(f"Gagal memuat AIMS_Master_V2: {e}", icon="⚠️")
+            st.toast(f"Failed to load AIMS_Master_V2: {e}", icon="⚠️")
             return pd.DataFrame()
 
     expected_cols = [
@@ -112,8 +117,6 @@ def load_v2_master() -> pd.DataFrame:
     )
 
     df["TANGGAL"] = pd.to_datetime(df["TANGGAL"], errors="coerce")
-
-    # Prioritaskan kolom PERIODE (YYYY-MM), fallback ke TANGGAL jika kosong
     periode_dt = pd.to_datetime(df["PERIODE"].astype(str).str.strip(), format="%Y-%m", errors="coerce")
     periode_dt = periode_dt.fillna(df["TANGGAL"])
     df = df.dropna(subset=["TANGGAL"]).copy()
@@ -125,8 +128,8 @@ def load_v2_master() -> pd.DataFrame:
 
 @st.cache_data(ttl=600, show_spinner=False)
 def load_sync_status() -> dict:
-    """Membaca ringkasan status sync terkini dari sheet Sync_Log."""
-    default_info = {"last_sync": "Belum terdeteksi", "all_ok": True, "summary": "V2 DB Connected"}
+    """Reads latest pipeline sync timestamp and health from Sync_Log."""
+    default_info = {"last_sync": "Not detected", "all_ok": True, "summary": "V2 DB CONNECTED"}
     url = _gviz_csv_url(V2_SPREADSHEET_ID, SHEET_V2_SYNC, "A1:F7")
     try:
         df = pd.read_csv(url)
@@ -140,28 +143,39 @@ def load_sync_status() -> dict:
         return {
             "last_sync": last_sync,
             "all_ok": all_ok,
-            "summary": "SYNC OPTIMAL" if all_ok else "CEK SYNC LOG",
+            "summary": "SYNC OPTIMAL" if all_ok else "CHECK SYNC LOG",
         }
     except Exception:
         return default_info
 
 
 @st.cache_data(ttl=86400, show_spinner=False)
-def load_asset_population() -> tuple[int, dict]:
-    """Menghitung TTL Asset dan TOTAL ATM per Cabang secara dinamis dari Status Garansi."""
+def load_asset_populations() -> dict:
+    """
+    Computes the 3 standardized Weekly ATM fleet populations dynamically
+    from 'Status Garansi' in AIMS_MASTER_V2_DB (CRM excluded):
+      1. elastic_complain : Non-Warranty CRO ATMs (~535-536 ATMs)
+      2. df_repeat        : Non-Warranty CRO + TID NON ECP + ATM (~468-470 ATMs)
+      3. out_flm          : All FLM ATMs (TID NON ECP + ATM, Warranty & Non-Warranty, ~608 ATMs)
+    """
+    empty_pops = {
+        "elastic_complain": {"total": 0, "by_branch": {}},
+        "df_repeat": {"total": 0, "by_branch": {}},
+        "out_flm": {"total": 0, "by_branch": {}},
+    }
+
     url = _gviz_csv_url(V2_SPREADSHEET_ID, SHEET_V2_GARANSI)
     try:
         df = pd.read_csv(url, low_memory=False)
     except Exception:
         client = get_gspread_client()
         if not client:
-            return 0, {}
+            return empty_pops
         try:
             ws = client.open_by_key(V2_SPREADSHEET_ID).worksheet(SHEET_V2_GARANSI)
             raw = ws.get_all_values()
             if len(raw) < 2:
-                return 0, {}
-            # Hindari error kolom duplikat ("Vendor Mesin")
+                return empty_pops
             headers = []
             seen = {}
             for h in raw[0]:
@@ -173,48 +187,67 @@ def load_asset_population() -> tuple[int, dict]:
                     headers.append(h)
             df = pd.DataFrame(raw[1:], columns=headers)
         except Exception:
-            return 0, {}
+            return empty_pops
 
     if df.empty:
-        return 0, {}
+        return empty_pops
 
-    # Normalisasi nama kolom (lowercase) agar tahan perubahan kapitalisasi
-    col_map = {c.strip().lower(): c for c in df.columns}
+    # First-occurrence normalized column lookup (safely handles duplicate "Vendor Mesin")
+    col_map = {}
+    for c in df.columns:
+        key = c.strip().lower()
+        if key not in col_map:
+            col_map[key] = c
+
     tid_col = col_map.get("tid")
     cpc_col = col_map.get("pengelola_cpc")
     garansi_col = col_map.get("status garansi")
+    jenis_col = col_map.get("jenis")
+    vendor_col = col_map.get("vendor mesin")
     ech_col = col_map.get("ech")
 
-    if not tid_col or not cpc_col or not garansi_col:
-        return 0, {}
+    if not tid_col or not cpc_col:
+        return empty_pops
 
-    df_clean = df.copy()
-    df_clean["TID_CLEAN"] = _clean_tid(df_clean[tid_col])
-    df_clean["CABANG_CLEAN"] = _clean_branch(df_clean[cpc_col])
-    df_clean["GARANSI_CLEAN"] = df_clean[garansi_col].fillna("").astype(str).str.strip().str.upper()
+    d = df.copy()
+    d["TID_CLEAN"] = _clean_tid(d[tid_col])
+    d["CABANG_CLEAN"] = _clean_branch(d[cpc_col])
+    d["GARANSI_CLEAN"] = d[garansi_col].fillna("").astype(str).str.strip().str.upper() if garansi_col else ""
+    d["JENIS_CLEAN"] = d[jenis_col].fillna("").astype(str).str.strip().str.upper() if jenis_col else ""
+    d["VENDOR_CLEAN"] = d[vendor_col].fillna("").astype(str).str.strip().str.upper() if vendor_col else ""
+    d["ECH_CLEAN"] = d[ech_col].fillna("").astype(str).str.strip().str.upper() if ech_col else "ATM"
 
-    mask = df_clean["GARANSI_CLEAN"] == "NON GARANSI - CRO"
-    if ech_col:
-        ech_series = df_clean[ech_col].fillna("").astype(str).str.strip().str.upper()
-        mask = mask & (ech_series == "ATM")
+    d = d[d["TID_CLEAN"] != ""].copy()
 
-    df_cro = df_clean[mask & (df_clean["TID_CLEAN"] != "")].drop_duplicates(subset=["TID_CLEAN"])
+    is_atm = d["ECH_CLEAN"] == "ATM"
+    is_non_ecp = (d["JENIS_CLEAN"] == "TID NON ECP") if jenis_col else pd.Series(True, index=d.index)
+    is_non_garansi_cro = d["GARANSI_CLEAN"] == "NON GARANSI - CRO"
+    is_cro_vendor = (d["VENDOR_CLEAN"] == "CRO KEJAR") if vendor_col else is_non_garansi_cro
 
-    total_fleet = int(df_cro["TID_CLEAN"].nunique())
-    branch_counts = df_cro.groupby("CABANG_CLEAN")["TID_CLEAN"].nunique().to_dict()
-    return total_fleet, branch_counts
+    def _summarize(mask: pd.Series) -> dict:
+        sub = d[mask].drop_duplicates(subset=["TID_CLEAN"])
+        return {
+            "total": int(sub["TID_CLEAN"].nunique()),
+            "by_branch": sub.groupby("CABANG_CLEAN")["TID_CLEAN"].nunique().to_dict(),
+        }
+
+    return {
+        "elastic_complain": _summarize((is_non_garansi_cro | is_cro_vendor) & is_atm),
+        "df_repeat": _summarize(is_non_garansi_cro & is_non_ecp & is_atm),
+        "out_flm": _summarize(is_non_ecp & is_atm),
+    }
 
 
 # ==========================================
-# 3. LAZY LOADERS (SLM VISIT, LEGACY, LOGISTIC)
+# 3. LAZY LOADERS (SLM VISIT, LEGACY, LOGISTICS)
 # ==========================================
 @st.cache_data(ttl=3600, show_spinner=False)
-def load_slm_visit_map() -> dict:
+def load_slm_visit_map(max_visits: int = 3) -> dict:
     """
-    Menarik SLM Visit Log dari ATM INTEGRATED MONITORING SYSTEM.
-    Struktur: A=No, B=TID, C=Lokasi, D=Cabang, E=TGL Visit SLM,
-              F=Action, G=Bulan, H=Tahun, I=Replace/Repair, J=Part Yang diganti
-    Mengembalikan dict {TID: record_visit_terbaru} agar lookup instan O(1).
+    Loads SLM Visit Log from ATM INTEGRATED MONITORING SYSTEM.
+    Structure: A=No, B=TID, C=Lokasi, D=Cabang, E=TGL Visit SLM,
+               F=Action, G=Bulan, H=Tahun, I=Replace/Repair, J=Part Yang diganti
+    Returns {TID: [up to max_visits most recent visit dicts]}.
     """
     if not SLM_SPREADSHEET_ID or "PASTE_ID" in SLM_SPREADSHEET_ID:
         return {}
@@ -232,39 +265,40 @@ def load_slm_visit_map() -> dict:
                 if len(raw) >= 2:
                     df = pd.DataFrame(raw[1:], columns=raw[0])
             except Exception as e:
-                st.toast(f"SLM Visit Log gagal dimuat: {e}", icon="⚠️")
+                st.toast(f"Failed to load SLM Visit Log: {e}", icon="⚠️")
                 return {}
 
     if df.empty or len(df.columns) < 6:
         return {}
 
-    # Akses berbasis posisi kolom sesuai struktur screenshot (aman jika ada spasi ekstra di header)
     res = pd.DataFrame()
     res["TID"] = _clean_tid(df.iloc[:, 1])
     res["TGL_RAW"] = df.iloc[:, 4].fillna("").astype(str).str.strip()
     res["TGL_DT"] = pd.to_datetime(res["TGL_RAW"], errors="coerce")
     res["ACTION"] = df.iloc[:, 5].fillna("").astype(str).str.strip()
-    res["TYPE"] = df.iloc[:, 8].fillna("").astype(str).str.strip() if len(df.columns) > 8 else ""
-    res["PART"] = df.iloc[:, 9].fillna("").astype(str).str.strip() if len(df.columns) > 9 else ""
+    res["TYPE"] = df.iloc[:, 8].apply(_clean_optional_text) if len(df.columns) > 8 else ""
+    res["PART"] = df.iloc[:, 9].apply(_clean_optional_text) if len(df.columns) > 9 else ""
 
     res = res[res["TID"] != ""].sort_values(by="TGL_DT", ascending=False, na_position="last")
-    latest_per_tid = res.drop_duplicates(subset=["TID"], keep="first")
 
     visit_map = {}
-    for row in latest_per_tid.itertuples(index=False):
-        tgl_str = row.TGL_DT.strftime("%d/%m/%Y") if pd.notna(row.TGL_DT) else row.TGL_RAW[:10]
-        visit_map[row.TID] = {
+    for row in res.itertuples(index=False):
+        bucket = visit_map.setdefault(row.TID, [])
+        if len(bucket) >= max_visits:
+            continue
+        tgl_str = row.TGL_DT.strftime("%d %b %Y") if pd.notna(row.TGL_DT) else row.TGL_RAW[:10]
+        bucket.append({
             "tgl": tgl_str or "-",
             "action": row.ACTION or "-",
             "type": row.TYPE,
-            "part": row.PART if row.PART not in ("", "-", "nan") else "",
-        }
+            "part": row.PART,
+        })
     return visit_map
 
 
 @st.cache_data(ttl=3600, show_spinner=False)
 def load_dashboard_inputs() -> pd.DataFrame:
-    """Membaca histori Action Plan & QTY Summary Tindaklanjut dari Legacy DB."""
+    """Loads Action Plan & Follow-up Summary history from Legacy DB."""
     client = get_gspread_client()
     if not client:
         return pd.DataFrame()
@@ -281,10 +315,10 @@ def load_dashboard_inputs() -> pd.DataFrame:
 
 
 def save_dashboard_input(bulan: str, kategori: str, act_plan: str, q1: int, q2: int, q3: int, q4: int) -> tuple[bool, str]:
-    """Menyimpan Action Plan & QTY Tindaklanjut baru ke Legacy DB."""
+    """Saves new Action Plan & Follow-up Summary quantities to Legacy DB."""
     client = get_gspread_client()
     if not client:
-        return False, "Koneksi Google Sheets tidak tersedia."
+        return False, "Google Sheets connection is unavailable."
     try:
         sheet = client.open_by_key(LEGACY_SPREADSHEET_ID).worksheet(SHEET_LEGACY_INPUT)
         sheet.append_row([
@@ -292,17 +326,14 @@ def save_dashboard_input(bulan: str, kategori: str, act_plan: str, q1: int, q2: 
             bulan, kategori, act_plan, int(q1), int(q2), int(q3), int(q4),
         ])
         load_dashboard_inputs.clear()
-        return True, "Data sukses tersimpan ke database!"
+        return True, "Data saved to database successfully!"
     except Exception as e:
-        return False, f"Gagal menyimpan data: {e}"
+        return False, f"Failed to save data: {e}"
 
 
 @st.cache_data(ttl=3600, show_spinner=False)
 def load_followup_tables() -> dict:
-    """
-    Single-fetch Summary_Monitoring_Cash untuk Elastic & Complain sekaligus
-    (hemat 50% request dibanding script lama).
-    """
+    """Single-fetch Summary_Monitoring_Cash for both Elastic & Complain."""
     result = {"Elastic": pd.DataFrame(), "Complain": pd.DataFrame()}
     url = _gviz_csv_url(LEGACY_SPREADSHEET_ID, SHEET_LEGACY_FOLLOWUP)
     try:
@@ -312,7 +343,6 @@ def load_followup_tables() -> dict:
 
     n_rows, n_cols = df_raw.shape
 
-    # Cari blok Elastic ("STATUS" diikuti "Pending" di kolom kanan)
     for i in range(n_rows):
         row_vals = df_raw.iloc[i].astype(str).values
         for j in range(n_cols - 1):
@@ -322,7 +352,6 @@ def load_followup_tables() -> dict:
         if not result["Elastic"].empty:
             break
 
-    # Cari blok Complain ("STATUS" diikuti "Belum Lengkap" di baris bawah)
     for i in range(n_rows - 1):
         row_vals = df_raw.iloc[i].astype(str).values
         next_vals = df_raw.iloc[i + 1].astype(str).values
@@ -347,11 +376,7 @@ def load_logistic_csv(sheet_name: str, range_name: str) -> pd.DataFrame:
 
 @st.cache_data(ttl=3600, show_spinner=False)
 def load_logistic_sheet_blocks(worksheet_name: str, block_slices: dict) -> dict:
-    """
-    Single-fetch 1 worksheet via gspread lalu potong beberapa blok di memori.
-    Memangkas panggilan API dari 3x/2x menjadi cuma 1x per sheet!
-    block_slices format: {"Nama Blok": (start_row_0idx, end_row_excl, end_col_excl)}
-    """
+    """Single-fetch 1 worksheet via gspread, then slice multiple ranges in memory."""
     out = {k: pd.DataFrame() for k in block_slices}
     client = get_gspread_client()
     if not client:
@@ -372,20 +397,26 @@ def load_logistic_sheet_blocks(worksheet_name: str, block_slices: dict) -> dict:
 
 
 # ==========================================
-# 4. FUNGSI ANALITIK & VEKTORISASI
+# 4. VECTORIZED ANALYTICS HELPERS
 # ==========================================
 def get_latest_input(df_inputs: pd.DataFrame, bulan: str, kategori: str) -> tuple:
-    if df_inputs.empty:
+    """Case-insensitive category match so 'OUT FLM' preserves legacy 'OUT Flm' records."""
+    if df_inputs.empty or "Bulan" not in df_inputs.columns or "Kategori" not in df_inputs.columns:
         return "", 0, 0, 0, 0
-    sub = df_inputs[(df_inputs["Bulan"] == bulan) & (df_inputs["Kategori"] == kategori)]
+    sub = df_inputs[
+        (df_inputs["Bulan"].astype(str).str.strip().str.upper() == bulan.strip().upper())
+        & (df_inputs["Kategori"].astype(str).str.strip().str.upper() == kategori.strip().upper())
+    ]
     if sub.empty:
         return "", 0, 0, 0, 0
     latest = sub.iloc[-1]
+
     def _safe_int(val):
         try:
             return int(float(val)) if pd.notna(val) and str(val).strip() != "" else 0
         except Exception:
             return 0
+
     return (
         str(latest.get("Action_Plan", "") or ""),
         _safe_int(latest.get("Qty_1", 0)),
@@ -438,7 +469,7 @@ def build_branch_summary(
     branch_asset_map: dict,
     calc_method: str = "freq",
 ) -> pd.DataFrame:
-    """Rekap per cabang berbasis vektorisasi (tanpa loop cabang lambat & aman saat m1==m2)."""
+    """Vectorized branch performance summary."""
     if df_kat.empty:
         return pd.DataFrame()
 
