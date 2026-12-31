@@ -1,6 +1,7 @@
 # ==============================================================================
 # monthly.py
 # Main Entry Point — BRI Monthly ATM Performance Review (V2 Modular, 100% EN)
+# Native Button-Tab Navigation (Zero Radio CSS Hacks) + Balanced Fullscreen Fit
 # ==============================================================================
 
 import html
@@ -35,7 +36,7 @@ df_master = load_v2_master()
 sync_info = load_sync_status()
 asset_pops = load_asset_populations()
 
-# 4. RENDER COMPACT CORPORATE HEADER + REAL LAST SYNC & LIVE TICKING WIB CLOCK
+# 4. RENDER CORPORATE HEADER + REAL LAST SYNC & LIVE TICKING WIB CLOCK
 dot_color = "#10B981" if sync_info["all_ok"] else "#F59E0B"
 sync_summary = html.escape(str(sync_info["summary"]))
 last_sync_txt = html.escape(str(sync_info["last_sync"]))
@@ -55,30 +56,30 @@ header_component_html = f"""
   .corp-header {{
     background: linear-gradient(90deg, #00234B 0%, #003D7A 65%, #00529B 100%);
     color: #FFFFFF;
-    padding: 7px 18px;
+    padding: 8px 20px;
     border-radius: 8px;
     display: flex;
     justify-content: space-between;
     align-items: center;
     box-shadow: 0 3px 10px rgba(0, 43, 92, 0.16);
     border-bottom: 3px solid #F37021;
-    min-height: 50px;
+    min-height: 54px;
   }}
   .corp-brand {{
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 13px;
   }}
   .corp-brand img {{
-    height: 25px;
+    height: 26px;
     filter: brightness(0) invert(1);
   }}
   .corp-title {{
-    font-size: 16px;
+    font-size: 16.5px;
     font-weight: 800;
     letter-spacing: 0.6px;
     color: #FFFFFF;
-    line-height: 1.1;
+    line-height: 1.15;
   }}
   .corp-sub {{
     font-size: 10.5px;
@@ -100,7 +101,7 @@ header_component_html = f"""
     font-size: 11.5px;
     color: #E2E8F0;
     background: rgba(255, 255, 255, 0.10);
-    padding: 5px 12px;
+    padding: 5px 13px;
     border-radius: 20px;
     border: 1px solid rgba(255, 255, 255, 0.18);
     white-space: nowrap;
@@ -113,7 +114,7 @@ header_component_html = f"""
     font-weight: 700;
     color: #FBBF24;
     background: rgba(0, 20, 48, 0.45);
-    padding: 5px 12px;
+    padding: 5px 13px;
     border-radius: 20px;
     border: 1px solid rgba(251, 191, 36, 0.35);
     font-variant-numeric: tabular-nums;
@@ -178,29 +179,30 @@ header_component_html = f"""
 </body>
 </html>
 """
-components.html(header_component_html, height=58)
+components.html(header_component_html, height=62)
 
 if df_master.empty:
     st.error("AIMS_Master_V2 data is empty or failed to load. Please verify V2 DB spreadsheet access.")
     st.stop()
 
-# 5. PREPARE AVAILABLE PERIODS
+# 5. PREPARE AVAILABLE PERIODS & NAVIGATION STATE
 available_periods = sorted(df_master["Periode"].unique())
 period_labels = [p.strftime("%B %Y") for p in available_periods]
 
-# 6. CONTROL BAR (TRUE LAZY-LOAD NAVIGATION + PERIOD SELECTOR + REFRESH)
-col_nav, col_period, col_refresh = st.columns([5.2, 1.45, 0.35], vertical_alignment="center")
+if "main_nav_page" not in st.session_state or st.session_state.main_nav_page not in NAV_PAGES:
+    st.session_state.main_nav_page = NAV_PAGES[0]
 
-with col_nav:
-    active_page = st.radio(
-        "Main Navigation",
-        NAV_PAGES,
-        horizontal=True,
-        label_visibility="collapsed",
-        key="main_nav_page",
-    )
+# 6. FLAT CONTROL BAR (6 NATIVE TAB BUTTONS + SPACER + PERIOD SELECTBOX + REFRESH)
+bar_cols = st.columns([0.75, 0.80, 0.95, 1.00, 0.90, 0.85, 1.25, 1.35, 0.38], vertical_alignment="center", gap="small")
 
-with col_period:
+for idx, page in enumerate(NAV_PAGES):
+    with bar_cols[idx]:
+        btn_type = "primary" if st.session_state.main_nav_page == page else "secondary"
+        if st.button(page, key=f"main_nav_{page}", type=btn_type, use_container_width=True):
+            st.session_state.main_nav_page = page
+            st.rerun()
+
+with bar_cols[7]:
     selected_label = st.selectbox(
         "Select Period",
         period_labels,
@@ -209,10 +211,12 @@ with col_period:
         key="main_period_select",
     )
 
-with col_refresh:
-    if st.button("🔄", help="Force refresh latest data from Google Sheets", use_container_width=True):
+with bar_cols[8]:
+    if st.button("🔄", help="Force refresh latest data from Google Sheets", type="secondary", use_container_width=True):
         st.cache_data.clear()
         st.rerun()
+
+active_page = st.session_state.main_nav_page
 
 sel_idx = period_labels.index(selected_label)
 m3 = available_periods[sel_idx]
