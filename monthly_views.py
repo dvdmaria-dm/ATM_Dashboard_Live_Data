@@ -1,6 +1,6 @@
 # ==============================================================================
 # monthly_views.py
-# Komponen Rendering UI Modular: Home, Category Dashboard, & Logistic Dashboard
+# Modular UI Renderers (100% English): Home, Category Dashboard, & Logistics
 # ==============================================================================
 
 import html
@@ -9,7 +9,13 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from monthly_config import ACTION_LABELS, BRI_LOGO_URL, CATEGORIES, COLORS
+from monthly_config import (
+    ACTION_LABELS,
+    BRI_LOGO_URL,
+    CATEGORIES,
+    COLORS,
+    FOLLOWUP_LABEL_TRANSLATIONS,
+)
 from monthly_data import (
     build_branch_summary,
     calculate_mom,
@@ -23,27 +29,36 @@ from monthly_data import (
     load_slm_visit_map,
     save_dashboard_input,
 )
+from monthly_dialogs import show_branch_detail_modal
 
 
 def _esc(val) -> str:
     return html.escape(str(val)) if pd.notna(val) else ""
 
 
+def _translate_followup_label(raw_text) -> str:
+    txt = str(raw_text).strip() if pd.notna(raw_text) else ""
+    key = txt.lower()
+    return FOLLOWUP_LABEL_TRANSLATIONS.get(key, txt)
+
+
 # ==========================================
 # 1. VIEW: HOME (EXECUTIVE SUMMARY)
 # ==========================================
-def render_home(df_master: pd.DataFrame, m1: pd.Period, m2: pd.Period, m3: pd.Period, total_fleet: int):
+def render_home(df_master: pd.DataFrame, m1: pd.Period, m2: pd.Period, m3: pd.Period, asset_pops: dict):
     df_m1 = df_master[df_master["Periode"] == m1]
     df_m2 = df_master[df_master["Periode"] == m2]
     df_m3 = df_master[df_master["Periode"] == m3]
 
-    # --- 4 EXECUTIVE KPI CARDS ---
+    # --- 4 EXECUTIVE KPI CARDS (EACH USING ITS OWN WEEKLY FLEET BASIS) ---
     cols = st.columns(4, gap="medium")
     trend_records = []
 
     for col, (kat_name, cfg) in zip(cols, CATEGORIES.items()):
         key = cfg["exact_key"]
         method = cfg["calc_method"]
+        pop_info = asset_pops.get(cfg["pop_key"], {"total": 0, "by_branch": {}})
+        cat_fleet = int(pop_info["total"])
 
         s1 = df_m1[df_m1["KATEGORI_KEY"] == key]
         s2 = df_m2[df_m2["KATEGORI_KEY"] == key]
@@ -55,24 +70,25 @@ def render_home(df_master: pd.DataFrame, m1: pd.Period, m2: pd.Period, m3: pd.Pe
 
         mom, mom_col, mom_arr = calculate_mom(v3, v2)
         unit_m3 = int(s3["TID"].nunique()) if not s3.empty else 0
-        pct_fleet = (unit_m3 / total_fleet * 100.0) if total_fleet > 0 else 0.0
+        pct_fleet = (unit_m3 / cat_fleet * 100.0) if cat_fleet > 0 else 0.0
 
-        trend_records.append({"Kategori": kat_name, "M1": v1, "M2": v2, "M3": v3})
+        trend_records.append({"Category": kat_name, "M1": v1, "M2": v2, "M3": v3})
 
         with col:
             kpi_html = (
                 f"<div class='kpi-card'>"
-                f"<div class='kpi-title'>{_esc(kat_name)} Problem</div>"
+                f"<div class='kpi-title'>{_esc(kat_name)} Incidents</div>"
                 f"<div class='kpi-val'>{v3:,}</div>"
                 f"<div class='kpi-mom' style='color:{mom_col};'>{mom_arr} {abs(mom):.1f}% vs {m2.strftime('%b')}</div>"
-                f"<div class='kpi-sub'>{unit_m3} Unit ATM ({pct_fleet:.1f}% dari {total_fleet} Populasi)</div>"
+                f"<div class='kpi-sub'>{unit_m3} Affected ATMs ({pct_fleet:.1f}% of {cat_fleet} Fleet)</div>"
+                f"<div class='kpi-fleet-tag'>{_esc(cfg['pop_label'])}</div>"
                 f"</div>"
             )
             st.markdown(kpi_html, unsafe_allow_html=True)
 
     # --- 3-MONTH EXECUTIVE TREND OVERVIEW ---
     st.markdown(
-        f"<div class='section-title'>Tren Problem 3 Bulan Terakhir ({m1.strftime('%b')} – {m3.strftime('%b %Y')})</div>",
+        f"<div class='section-title'><span>3-Month Incident Trend ({m1.strftime('%b')} – {m3.strftime('%b %Y')})</span></div>",
         unsafe_allow_html=True,
     )
     df_trend = pd.DataFrame(trend_records)
@@ -85,7 +101,7 @@ def render_home(df_master: pd.DataFrame, m1: pd.Period, m2: pd.Period, m3: pd.Pe
     for col_key, label, color in bar_specs:
         fig.add_trace(go.Bar(
             name=label,
-            x=df_trend["Kategori"],
+            x=df_trend["Category"],
             y=df_trend[col_key],
             text=df_trend[col_key],
             textposition="outside",
@@ -96,7 +112,7 @@ def render_home(df_master: pd.DataFrame, m1: pd.Period, m2: pd.Period, m3: pd.Pe
     max_y = max(df_trend[["M1", "M2", "M3"]].max().max(), 10)
     fig.update_layout(
         barmode="group",
-        height=255,
+        height=250,
         margin=dict(l=15, r=15, t=30, b=10),
         plot_bgcolor="white",
         paper_bgcolor="white",
@@ -108,17 +124,22 @@ def render_home(df_master: pd.DataFrame, m1: pd.Period, m2: pd.Period, m3: pd.Pe
 
     # --- EXECUTIVE PRESENTATION COVER BANNER ---
     today_str = datetime.now().strftime("%A, %d %B %Y")
+    fleet_ec = asset_pops["elastic_complain"]["total"]
+    fleet_df = asset_pops["df_repeat"]["total"]
+    fleet_out = asset_pops["out_flm"]["total"]
+
     banner_html = (
         f"<div class='exec-banner'>"
         f"<div class='exec-left'>"
         f"<div class='exec-title'>MONTHLY ATM PERFORMANCE REVIEW</div>"
         f"<div class='exec-sub'>ATM MONITORING & COMMAND CENTER DIVISION — PT KELOLA JASA ARTHA</div>"
         f"<div class='exec-meta'>"
-        f"Periode Review: <b>{m3.strftime('%B %Y')}</b> &nbsp;|&nbsp; "
-        f"Populasi Aktif Non Garansi CRO: <b>{total_fleet} ATM</b><br>"
-        f"Generated: {today_str}"
+        f"Review Period: <b>{m3.strftime('%B %Y')}</b> &nbsp;|&nbsp; Report Date: {today_str}<br>"
+        f"Active Fleet Basis — Non-Warranty CRO: <b>{fleet_ec}</b> &nbsp;|&nbsp; "
+        f"Non-Warranty CRO (Non-ECP): <b>{fleet_df}</b> &nbsp;|&nbsp; "
+        f"All FLM Fleet: <b>{fleet_out}</b>"
         f"</div></div>"
-        f"<div class='exec-logo'><img src='{BRI_LOGO_URL}' alt='Logo BRI'></div>"
+        f"<div class='exec-logo'><img src='{BRI_LOGO_URL}' alt='BRI Logo'></div>"
         f"</div>"
     )
     st.markdown(banner_html, unsafe_allow_html=True)
@@ -134,17 +155,20 @@ def render_category_dashboard(
     m2: pd.Period,
     m3: pd.Period,
     m3_str: str,
-    total_fleet: int,
-    branch_asset_map: dict,
+    asset_pops: dict,
 ):
     cfg = CATEGORIES[kat_name]
     exact_key = cfg["exact_key"]
     calc_method = cfg["calc_method"]
+    pop_label = cfg["pop_label"]
+    pop_info = asset_pops.get(cfg["pop_key"], {"total": 0, "by_branch": {}})
+    total_fleet = int(pop_info["total"])
+    branch_asset_map = pop_info["by_branch"]
 
-    # Filter KETAT berdasarkan exact_key (tidak akan pernah bocor ke DF Repeat Garansi)
+    # Strict category filter
     df_kat = df_master[df_master["KATEGORI_KEY"] == exact_key]
 
-    # True Lazy Load: hanya dipanggil saat halaman kategori aktif
+    # True Lazy Load
     df_inputs = load_dashboard_inputs()
     slm_visit_map = load_slm_visit_map()
     df_followup = load_followup_tables().get(kat_name, pd.DataFrame()) if cfg["has_followup"] else pd.DataFrame()
@@ -174,42 +198,44 @@ def render_category_dashboard(
 
     col_left, col_right = st.columns([1, 1.15], gap="medium")
 
-    # ------------------ KOLOM KIRI ------------------
+    # ------------------ LEFT COLUMN ------------------
     with col_left:
         left_tables_html = (
-            f"<div class='section-title'>All {_esc(kat_name)} Overview</div>"
+            f"<div class='section-title'>"
+            f"<span>All {_esc(kat_name)} Overview</span>"
+            f"<span class='pop-pill'>{_esc(pop_label)}</span>"
+            f"</div>"
             f"<table class='bri-table'>"
-            f"<tr><th>TTL Asset</th><th>{m1.strftime('%B')}</th><th>{m2.strftime('%B')}</th><th>{m3.strftime('%B')}</th><th>Δ MoM</th></tr>"
+            f"<tr><th>Total Fleet</th><th>{m1.strftime('%B')}</th><th>{m2.strftime('%B')}</th><th>{m3.strftime('%B')}</th><th>Δ MoM</th></tr>"
             f"<tr><td style='background-color:#F1F5F9;'><b>{total_fleet}</b></td>"
             f"<td>{m1_all:,}</td><td>{m2_all:,}</td><td><b>{m3_all:,}</b></td>"
             f"<td style='color:{col_all}; font-weight:700;'>{abs(mom_all):.2f}% {arr_all}</td></tr>"
             f"</table>"
-            f"<div class='section-title'>Tiering Unit {_esc(kat_name)}</div>"
+            f"<div class='section-title'><span>{_esc(kat_name)} Unit Tiering</span></div>"
             f"<table class='bri-table'>"
             f"<tr><th>Tiering</th><th>{m1.strftime('%B')}</th><th>{m2.strftime('%B')}</th><th>{m3.strftime('%B')}</th><th>Δ MoM</th></tr>"
-            f"<tr><td style='background-color:#F1F5F9;'><b>1 kali</b></td><td>{t1_m1}</td><td>{t1_m2}</td><td>{t1_m3}</td>"
+            f"<tr><td style='background-color:#F1F5F9;'><b>1 Time</b></td><td>{t1_m1}</td><td>{t1_m2}</td><td>{t1_m3}</td>"
             f"<td style='color:{col_t1}; font-weight:700;'>{abs(mom_t1):.2f}% {arr_t1}</td></tr>"
-            f"<tr><td style='background-color:#F1F5F9;'><b>2-3 kali</b></td><td>{t23_m1}</td><td>{t23_m2}</td><td>{t23_m3}</td>"
+            f"<tr><td style='background-color:#F1F5F9;'><b>2–3 Times</b></td><td>{t23_m1}</td><td>{t23_m2}</td><td>{t23_m3}</td>"
             f"<td style='color:{col_t23}; font-weight:700;'>{abs(mom_t23):.2f}% {arr_t23}</td></tr>"
-            f"<tr><td style='background-color:#F1F5F9;'><b>&gt; 3 kali</b></td>"
+            f"<tr><td style='background-color:#F1F5F9;'><b>&gt; 3 Times</b></td>"
             f"<td style='color:{COLORS['red']}; font-weight:700;'>{t3_m1}</td>"
             f"<td style='color:{COLORS['red']}; font-weight:700;'>{t3_m2}</td>"
             f"<td style='color:{COLORS['red']}; font-weight:700;'>{t3_m3}</td>"
             f"<td style='color:{col_t3}; font-weight:700;'>{abs(mom_t3):.2f}% {arr_t3}</td></tr>"
-            f"<tr class='row-highlight'><td>Total Unit</td><td>{tot_m1}</td><td>{tot_m2}</td><td>{tot_m3}</td>"
+            f"<tr class='row-highlight'><td>Total Units</td><td>{tot_m1}</td><td>{tot_m2}</td><td>{tot_m3}</td>"
             f"<td style='color:{col_tot};'>{abs(mom_tot):.2f}% {arr_tot}</td></tr>"
             f"</table>"
         )
         st.markdown(left_tables_html, unsafe_allow_html=True)
 
-        # Daily Follow-up (dengan auto-rowspan & vertical-align middle untuk % Nov & % Dec)
+        # Daily Follow-up (100% English Auto-Translation + Centered Merged % Columns)
         if not df_followup.empty and len(df_followup) > 1:
             data_fu = df_followup.iloc[1:].reset_index(drop=True)
             n_fu = len(data_fu)
             rows_fu = ""
 
             if calc_method == "complain":
-                # Cek apakah kolom % Nov (idx 3) & % Dec (idx 4) merupakan merged cell dari Sheets
                 pct_merged = (
                     n_fu > 1
                     and all(str(data_fu.iloc[k, 3]).strip() == "" for k in range(1, n_fu))
@@ -217,8 +243,9 @@ def render_category_dashboard(
                 )
                 for idx in range(n_fu):
                     r = data_fu.iloc[idx]
+                    lbl_en = _translate_followup_label(r.iloc[0])
                     base_cells = (
-                        f"<td style='text-align:left; padding-left:10px;'>{_esc(r.iloc[0])}</td>"
+                        f"<td style='text-align:left; padding-left:10px;'>{_esc(lbl_en)}</td>"
                         f"<td>{_esc(r.iloc[1])}</td>"
                         f"<td>{_esc(r.iloc[2])}</td>"
                     )
@@ -238,7 +265,7 @@ def render_category_dashboard(
                     rows_fu += f"<tr>{base_cells}{pct_cells}</tr>"
 
                 st.markdown(
-                    f"<div class='section-title'>{_esc(kat_name)} Daily Follow-up</div>"
+                    f"<div class='section-title'><span>{_esc(kat_name)} Daily Follow-up</span></div>"
                     f"<table class='bri-table'>"
                     f"<tr><th>STATUS</th><th>{m2.strftime('%b')}</th><th>{m3.strftime('%b')}</th>"
                     f"<th>% {m2.strftime('%b')}</th><th>% {m3.strftime('%b')}</th></tr>"
@@ -248,30 +275,32 @@ def render_category_dashboard(
             else:
                 for idx in range(n_fu):
                     r = data_fu.iloc[idx]
+                    lbl_en = _translate_followup_label(r.iloc[0])
                     rows_fu += (
-                        f"<tr><td style='text-align:left; padding-left:10px;'>{_esc(r.iloc[0])}</td>"
+                        f"<tr><td style='text-align:left; padding-left:10px;'>{_esc(lbl_en)}</td>"
                         f"<td>{_esc(r.iloc[1])}</td><td>{_esc(r.iloc[2])}</td><td>{_esc(r.iloc[3])}</td>"
                         f"<td style='text-align:center; vertical-align:middle; color:#002B5C; font-weight:700;'>{_esc(r.iloc[4])}</td></tr>"
                     )
                 st.markdown(
-                    f"<div class='section-title'>{_esc(kat_name)} Daily Follow-up</div>"
+                    f"<div class='section-title'><span>{_esc(kat_name)} Daily Follow-up</span></div>"
                     f"<table class='bri-table'>"
-                    f"<tr><th>STATUS</th><th>Pending</th><th>Done</th><th>Total</th><th>% TL</th></tr>"
+                    f"<tr><th>STATUS</th><th>Pending</th><th>Done</th><th>Total</th><th>% Follow-up</th></tr>"
                     f"{rows_fu}</table>",
                     unsafe_allow_html=True,
                 )
 
-        # Action Plan (bersih tanpa teks placeholder default jika kosong)
+        # Action Plan Box (Clean empty box when no input exists)
         safe_plan = _esc(act_plan) if act_plan.strip() else "&nbsp;"
         st.markdown(
-            f"<div class='section-title'>Action Plan</div><div class='action-box'>{safe_plan}</div>",
+            f"<div class='section-title'><span>Action Plan</span></div>"
+            f"<div class='action-box'>{safe_plan}</div>",
             unsafe_allow_html=True,
         )
 
-    # ------------------ KOLOM KANAN ------------------
+    # ------------------ RIGHT COLUMN ------------------
     with col_right:
         summary_tl_html = (
-            f"<div class='section-title'>Summary Tindaklanjut {_esc(kat_name)}</div>"
+            f"<div class='section-title'><span>{_esc(kat_name)} Follow-up Summary</span></div>"
             f"<table class='bri-table'>"
             f"<tr><th style='width:25%;'>QTY</th><th>ACTION</th></tr>"
             f"<tr><td><b>{q1 if q1 else '-'}</b></td><td style='text-align:left; padding-left:14px;'>{ACTION_LABELS[0]}</td></tr>"
@@ -284,14 +313,14 @@ def render_category_dashboard(
 
         with st.expander(f"✏️ Update Action Plan & Summary ({m3_str} — {kat_name})"):
             with st.form(key=f"form_{kat_name}"):
-                new_act = st.text_area("Action Plan Bulan Selanjutnya:", value=act_plan, height=90)
+                new_act = st.text_area("Next Month Action Plan:", value=act_plan, height=90)
                 ca, cb = st.columns(2)
                 new_q1 = ca.number_input(ACTION_LABELS[0], value=q1, min_value=0, step=1)
                 new_q2 = cb.number_input(ACTION_LABELS[1], value=q2, min_value=0, step=1)
                 new_q3 = ca.number_input(ACTION_LABELS[2], value=q3, min_value=0, step=1)
                 new_q4 = cb.number_input(ACTION_LABELS[3], value=q4, min_value=0, step=1)
 
-                if st.form_submit_button("Simpan ke Database", use_container_width=True):
+                if st.form_submit_button("Save to Database", use_container_width=True):
                     ok, msg = save_dashboard_input(m3_str, kat_name, new_act, new_q1, new_q2, new_q3, new_q4)
                     if ok:
                         st.success(msg)
@@ -299,13 +328,16 @@ def render_category_dashboard(
                     else:
                         st.error(msg)
 
-        # --- TOP 5 CABANG (VEKTORISASI) ---
+        # --- TOP 5 BRANCHES (CLEAN SYMMETRICAL TABLE + OPTION B EXECUTIVE MODAL) ---
         df_branches = build_branch_summary(df_kat, m1, m2, m3, branch_asset_map, calc_method)
         if not df_branches.empty:
             df_top5 = df_branches.head(5)
             y_max = max(int(df_top5["M2"].max()), int(df_top5["M3"].max()), 5)
 
-            st.markdown(f"<div class='section-title'>Grafik {_esc(kat_name)} — Top 5 Cabang</div>", unsafe_allow_html=True)
+            st.markdown(
+                f"<div class='section-title'><span>{_esc(kat_name)} Trend — Top 5 Branches</span></div>",
+                unsafe_allow_html=True,
+            )
             fig = go.Figure()
             fig.add_trace(go.Scatter(
                 x=df_top5["CABANG"], y=df_top5["M2"],
@@ -334,108 +366,67 @@ def render_category_dashboard(
             )
             st.plotly_chart(fig, use_container_width=True)
 
-            # --- TABEL TOP 5 CABANG + DRILL-DOWN TID (ZERO INDENTATION — ANTI CODE BLOCK BUG) ---
+            # Clean Top 5 Table (No cramped nested dropdowns)
             rows_top5_list = []
             for row in df_top5.itertuples(index=False):
-                branch_name = row.CABANG
-                df_drill = df_m3[df_m3["CABANG"] == branch_name]
-                drill_html = ""
-
-                if not df_drill.empty:
-                    if calc_method == "complain":
-                        br_freq = int(df_drill["JUMLAH_COMPLAIN"].sum())
-                        top_tids = (
-                            df_drill.groupby("TID")["JUMLAH_COMPLAIN"]
-                            .sum()
-                            .sort_values(ascending=False)
-                            .head(5)
-                        )
-                    else:
-                        br_freq = int(len(df_drill))
-                        top_tids = df_drill["TID"].value_counts().head(5)
-
-                    br_tid = int(df_drill["TID"].nunique())
-                    pct_freq = (br_freq / tot_freq_global * 100.0) if tot_freq_global > 0 else 0.0
-                    pct_tid = (br_tid / tot_tid_global * 100.0) if tot_tid_global > 0 else 0.0
-
-                    meta_per_tid = df_drill.drop_duplicates(subset=["TID"]).set_index("TID")
-                    drill_parts = [
-                        f"<div class='drill-box'>"
-                        f"<div class='drill-meta'>"
-                        f"<span>Kontribusi Freq: <b>{pct_freq:.1f}%</b></span>"
-                        f"<span>Kontribusi Unit: <b>{pct_tid:.1f}%</b></span>"
-                        f"</div>"
-                    ]
-
-                    for tid, jml in top_tids.items():
-                        lok_raw = str(meta_per_tid.at[tid, "LOKASI"]) if tid in meta_per_tid.index else ""
-                        lok = (lok_raw[:24] + "..") if len(lok_raw) > 24 else lok_raw
-                        merk = str(meta_per_tid.at[tid, "MERK"]) if tid in meta_per_tid.index else "-"
-
-                        details = df_drill.loc[df_drill["TID"] == tid, "DETAIL_PROBLEM"]
-                        details = details[(details != "") & (details != "-")]
-                        detail_str = ""
-                        if not details.empty:
-                            top_det = details.value_counts().head(2).index.tolist()
-                            detail_str = f"<div class='tid-detail'><b>Detail:</b> {_esc(' | '.join(top_det))}</div>"
-
-                        slm_html = ""
-                        slm_info = slm_visit_map.get(tid)
-                        if slm_info:
-                            badge_type = f"<span class='badge-slm'>{_esc(slm_info['type'])}</span>" if slm_info["type"] else ""
-                            part_txt = f" | <b>Part:</b> {_esc(slm_info['part'])}" if slm_info["part"] else ""
-                            slm_html = (
-                                f"<div class='tid-slm'>"
-                                f"{badge_type}<b>Last SLM ({_esc(slm_info['tgl'])}):</b> "
-                                f"{_esc(slm_info['action'])}{part_txt}</div>"
-                            )
-
-                        drill_parts.append(
-                            f"<div class='tid-item'>"
-                            f"<div class='tid-top'>"
-                            f"<span><b style='color:#0F172A;'>{_esc(tid)}</b>"
-                            f"<span class='badge-merk'>{_esc(merk)}</span> "
-                            f"<span style='color:#475569;'>{_esc(lok)}</span></span>"
-                            f"<span style='color:{COLORS['red']}; font-weight:800;'>{int(jml)}x</span>"
-                            f"</div>{detail_str}{slm_html}</div>"
-                        )
-
-                    drill_parts.append("</div>")
-                    drill_html = "".join(drill_parts)
-
                 rows_top5_list.append(
                     f"<tr>"
-                    f"<td style='vertical-align:top;'>{row.TOTAL_ATM}</td>"
-                    f"<td style='text-align:left; padding-left:10px; vertical-align:top; width:42%;'>"
-                    f"<details><summary>{_esc(branch_name)} ▾</summary>{drill_html}</details>"
-                    f"</td>"
-                    f"<td style='vertical-align:top;'>{row.M1}</td>"
-                    f"<td style='vertical-align:top;'>{row.M2}</td>"
-                    f"<td style='vertical-align:top;'><b>{row.M3}</b></td>"
-                    f"<td style='color:{row.Color}; font-weight:700; vertical-align:top;'>{abs(row.MoM):.1f}% {row.Arrow}</td>"
+                    f"<td>{row.TOTAL_ATM}</td>"
+                    f"<td style='text-align:left; padding-left:12px; font-weight:700; color:#002B5C;'>{_esc(row.CABANG)}</td>"
+                    f"<td>{row.M1}</td>"
+                    f"<td>{row.M2}</td>"
+                    f"<td><b>{row.M3}</b></td>"
+                    f"<td style='color:{row.Color}; font-weight:700;'>{abs(row.MoM):.1f}% {row.Arrow}</td>"
                     f"</tr>"
                 )
 
             table_top5_html = (
                 f"<table class='bri-table'>"
                 f"<tr>"
-                f"<th style='width:11%;'>ATM</th>"
-                f"<th style='width:42%;'>CABANG (Klik Detail TID)</th>"
-                f"<th style='width:10%;'>{m1.strftime('%b')}</th>"
-                f"<th style='width:10%;'>{m2.strftime('%b')}</th>"
-                f"<th style='width:10%;'>{m3.strftime('%b')}</th>"
-                f"<th style='width:17%;'>Δ MoM</th>"
+                f"<th style='width:12%;'>FLEET</th>"
+                f"<th style='width:34%;'>BRANCH</th>"
+                f"<th style='width:12%;'>{m1.strftime('%b')}</th>"
+                f"<th style='width:12%;'>{m2.strftime('%b')}</th>"
+                f"<th style='width:12%;'>{m3.strftime('%b')}</th>"
+                f"<th style='width:18%;'>Δ MoM</th>"
                 f"</tr>"
                 f"{''.join(rows_top5_list)}"
                 f"</table>"
             )
             st.markdown(table_top5_html, unsafe_allow_html=True)
+
+            # Option B: Quick-Inspect Modal Triggers per Branch
+            st.markdown(
+                "<div class='inspect-hint'>🔍 Inspect Branch Top TIDs & SLM History (Pop-up Detail):</div>",
+                unsafe_allow_html=True,
+            )
+            btn_cols = st.columns(len(df_top5), gap="small")
+            for b_col, row in zip(btn_cols, df_top5.itertuples(index=False)):
+                with b_col:
+                    if st.button(
+                        row.CABANG,
+                        key=f"modal_btn_{kat_name}_{m3_str}_{row.CABANG}",
+                        use_container_width=True,
+                    ):
+                        df_branch_m3 = df_m3[df_m3["CABANG"] == row.CABANG]
+                        show_branch_detail_modal(
+                            branch_name=row.CABANG,
+                            kat_name=kat_name,
+                            pop_label=pop_label,
+                            m3_str=m3_str,
+                            branch_row=row,
+                            df_branch_m3=df_branch_m3,
+                            tot_freq_global=tot_freq_global,
+                            tot_tid_global=tot_tid_global,
+                            calc_method=calc_method,
+                            slm_visit_map=slm_visit_map,
+                        )
         else:
-            st.info(f"Belum ada data cabang untuk kategori {kat_name} pada periode ini.")
+            st.info(f"No branch data available for {kat_name} in this period.")
 
 
 # ==========================================
-# 3. VIEW: LOGISTIC DASHBOARD (TRUE LAZY LOAD SUB-MENU)
+# 3. VIEW: LOGISTIC DASHBOARD (100% ENGLISH + TRUE LAZY LOAD)
 # ==========================================
 def _render_simple_html_table(
     df: pd.DataFrame,
@@ -444,10 +435,10 @@ def _render_simple_html_table(
     compact: bool = False,
 ):
     if df.empty:
-        st.warning(f"Data {title} masih kosong atau gagal ditarik.")
+        st.warning(f"{title} data is currently empty or unavailable.")
         return
     if title:
-        st.markdown(f"<div class='section-title'>{_esc(title)}</div>", unsafe_allow_html=True)
+        st.markdown(f"<div class='section-title'><span>{_esc(title)}</span></div>", unsafe_allow_html=True)
 
     headers = "".join([f"<th>{_esc(c)}</th>" for c in df.columns])
     body_rows = []
@@ -466,55 +457,61 @@ def _render_simple_html_table(
 
 
 def render_logistic_dashboard():
-    st.markdown("<div class='section-title'>Manajemen Logistik & Resource SDM</div>", unsafe_allow_html=True)
+    st.markdown("<div class='section-title'><span>Logistics & Workforce Management</span></div>", unsafe_allow_html=True)
 
     sub_menu = st.radio(
-        "Sub-Menu Logistic",
-        ["Stock Cassette", "Stock Thermal", "Stock Sparepart", "Resource SDM / Teknisi", "Preventive Maintenance (PM)"],
+        "Logistics Sub-Menu",
+        [
+            "Cassette Stock",
+            "Thermal Paper Stock",
+            "Sparepart Inventory",
+            "Technicians & Workforce",
+            "Preventive Maintenance (PM)",
+        ],
         horizontal=True,
         label_visibility="collapsed",
         key="logistic_sub_nav",
     )
 
-    if sub_menu == "Stock Cassette":
+    if sub_menu == "Cassette Stock":
         df = load_logistic_csv("Stock_Cassette", "A1:F10")
-        _render_simple_html_table(df, "Data Stock Cassette per Cabang", compact=True)
+        _render_simple_html_table(df, "Cassette Stock by Branch", compact=True)
 
-    elif sub_menu == "Stock Thermal":
+    elif sub_menu == "Thermal Paper Stock":
         df = load_logistic_csv("Stock_Thermal", "A1:D10")
-        _render_simple_html_table(df, "Data Stock Thermal per Cabang", compact=True)
+        _render_simple_html_table(df, "Thermal Paper Stock by Branch", compact=True)
 
-    elif sub_menu == "Stock Sparepart":
+    elif sub_menu == "Sparepart Inventory":
         blocks = load_logistic_sheet_blocks("Stock_Sparepart", {
-            "MESIN HYOSUNG": (0, 10, 23),
-            "MESIN WINCOR": (11, 21, 23),
-            "MESIN NCR": (22, 32, 17),
+            "HYOSUNG": (0, 10, 23),
+            "WINCOR": (11, 21, 23),
+            "NCR": (22, 32, 17),
         })
         merk_choice = st.radio(
-            "Pilih Merk Mesin",
-            ["MESIN HYOSUNG", "MESIN WINCOR", "MESIN NCR"],
+            "Select Machine Brand",
+            ["HYOSUNG", "WINCOR", "NCR"],
             horizontal=True,
             label_visibility="collapsed",
             key="sparepart_merk_nav",
         )
         _render_simple_html_table(
             blocks.get(merk_choice, pd.DataFrame()),
-            f"Inventory Sparepart — {merk_choice}",
+            f"Sparepart Inventory — {merk_choice}",
             left_first_col=False,
             compact=False,
         )
 
-    elif sub_menu == "Resource SDM / Teknisi":
+    elif sub_menu == "Technicians & Workforce":
         df = load_logistic_csv("Stock_SDM", "A1:Q10")
-        _render_simple_html_table(df, "Data Resource SDM / Teknisi", compact=False)
+        _render_simple_html_table(df, "Technician & Workforce Allocation", compact=False)
 
     elif sub_menu == "Preventive Maintenance (PM)":
         blocks = load_logistic_sheet_blocks("Preventive_Maintenance", {
-            "PM Mesin": (0, 3, 5),
-            "PM Cassette": (5, 9, 5),
+            "Machine PM": (0, 3, 5),
+            "Cassette PM": (5, 9, 5),
         })
         c1, c2 = st.columns(2, gap="medium")
         with c1:
-            _render_simple_html_table(blocks.get("PM Mesin", pd.DataFrame()), "PM Mesin", left_first_col=False, compact=True)
+            _render_simple_html_table(blocks.get("Machine PM", pd.DataFrame()), "Machine PM", left_first_col=False, compact=True)
         with c2:
-            _render_simple_html_table(blocks.get("PM Cassette", pd.DataFrame()), "PM Cassette", left_first_col=False, compact=True)
+            _render_simple_html_table(blocks.get("Cassette PM", pd.DataFrame()), "Cassette PM", left_first_col=False, compact=True)
