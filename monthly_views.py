@@ -1,7 +1,7 @@
 # ==============================================================================
 # monthly_views.py
 # Modular UI Renderers (100% English): Home, Category Dashboard, & Logistics
-# Includes Smart Anti-Overlap Chart Labels & Native Button Sub-Navigation
+# Callback-Driven Sub-Navigation (Zero st.rerun()) + URL State Persistence
 # ==============================================================================
 
 import html
@@ -25,7 +25,7 @@ from monthly_data import (
     get_latest_input,
     load_dashboard_inputs,
     load_followup_tables,
-    load_logistic_csv,
+    load_logistic_range,
     load_logistic_sheet_blocks,
     load_slm_visit_map,
     save_dashboard_input,
@@ -43,20 +43,52 @@ def _translate_followup_label(raw_text) -> str:
     return FOLLOWUP_LABEL_TRANSLATIONS.get(key, txt)
 
 
-def _render_button_tabs(options: list, state_key: str, widths: list | None = None) -> str:
-    """Reliable button-based tab bar immune to BaseWeb radio DOM changes."""
-    if state_key not in st.session_state or st.session_state[state_key] not in options:
-        st.session_state[state_key] = options[0]
+def _get_qp(key: str, default: str = "") -> str:
+    try:
+        val = st.query_params.get(key, default)
+        if isinstance(val, list):
+            return str(val[0]) if val else default
+        return str(val) if val is not None else default
+    except Exception:
+        return default
 
+
+def _set_tab_state(state_key: str, value: str, qp_key: str = ""):
+    st.session_state[state_key] = value
+    if qp_key:
+        try:
+            st.query_params[qp_key] = value
+        except Exception:
+            pass
+
+
+def _render_button_tabs(
+    options: list,
+    state_key: str,
+    qp_key: str = "",
+    widths: list | None = None,
+) -> str:
+    """Callback-driven tab bar (zero st.rerun(), immune to double-rerun drops)."""
+    if state_key not in st.session_state or st.session_state[state_key] not in options:
+        qp_val = _get_qp(qp_key, options[0]) if qp_key else options[0]
+        st.session_state[state_key] = qp_val if qp_val in options else options[0]
+
+    current_val = st.session_state[state_key]
     col_spec = widths if widths else [1] * len(options)
     cols = st.columns(col_spec, gap="small")
+
     for idx, opt in enumerate(options):
         with cols[idx]:
-            btn_type = "primary" if st.session_state[state_key] == opt else "secondary"
-            if st.button(opt, key=f"{state_key}_btn_{idx}", type=btn_type, use_container_width=True):
-                st.session_state[state_key] = opt
-                st.rerun()
-    return st.session_state[state_key]
+            btn_type = "primary" if current_val == opt else "secondary"
+            st.button(
+                opt,
+                key=f"{state_key}_btn_{idx}",
+                type=btn_type,
+                use_container_width=True,
+                on_click=_set_tab_state,
+                args=(state_key, opt, qp_key),
+            )
+    return current_val
 
 
 # ==========================================
@@ -341,13 +373,12 @@ def render_category_dashboard(
                     else:
                         st.error(msg)
 
-        # --- TOP 5 BRANCHES (BALANCED 215px CHART + ANTI-OVERLAP LABELS + MODAL BUTTONS) ---
+        # --- TOP 5 BRANCHES ---
         df_branches = build_branch_summary(df_kat, m1, m2, m3, branch_asset_map, calc_method)
         if not df_branches.empty:
             df_top5 = df_branches.head(5)
             y_max = max(int(df_top5["M2"].max()), int(df_top5["M3"].max()), 5)
 
-            # Smart label placement: higher line above, lower line below (prevents collision)
             pos_m2 = []
             pos_m3 = []
             for v2, v3 in zip(df_top5["M2"], df_top5["M3"]):
@@ -418,7 +449,6 @@ def render_category_dashboard(
             )
             st.markdown(table_top5_html, unsafe_allow_html=True)
 
-            # Option B: Cleanly Spaced Modal Triggers
             st.markdown(
                 "<span class='inspect-hint'>🔍 Inspect Branch Top TIDs & SLM History:</span>",
                 unsafe_allow_html=True,
@@ -450,14 +480,18 @@ def render_category_dashboard(
 
 
 # ==========================================
-# 3. VIEW: LOGISTIC DASHBOARD (NATIVE BUTTON SUB-TABS)
+# 3. VIEW: LOGISTIC DASHBOARD (CALLBACK SUB-TABS + SAFE WIDE RENDERER)
 # ==========================================
 def _render_simple_html_table(
     df: pd.DataFrame,
     title: str = "",
     left_first_col: bool = True,
-    compact: bool = False,
+    mode: str = "compact",
 ):
+    """
+    Renders clean HTML tables using df.to_numpy() (safe even if sheet has duplicate headers).
+    mode: 'compact' (Cassette/Thermal/PM) | 'wide' (Sparepart 23 cols / SDM 17 cols) | 'normal'
+    """
     if df.empty:
         st.warning(f"{title} data is currently empty or unavailable.")
         return
@@ -466,16 +500,22 @@ def _render_simple_html_table(
 
     headers = "".join([f"<th>{_esc(c)}</th>" for c in df.columns])
     body_rows = []
-    for _, row in df.iterrows():
+    for row_vals in df.to_numpy():
         cells = []
-        for idx, val in enumerate(row):
+        for idx, val in enumerate(row_vals):
             if left_first_col and idx == 0:
-                cells.append(f"<td style='text-align:left; padding-left:14px;'><b>{_esc(val)}</b></td>")
+                cells.append(f"<td style='text-align:left; padding-left:12px;'><b>{_esc(val)}</b></td>")
             else:
                 cells.append(f"<td>{_esc(val)}</td>")
         body_rows.append(f"<tr>{''.join(cells)}</tr>")
 
-    tbl_cls = "bri-table bri-table-compact" if compact else "bri-table"
+    if mode == "compact":
+        tbl_cls = "bri-table bri-table-compact"
+    elif mode == "wide":
+        tbl_cls = "bri-table bri-table-wide"
+    else:
+        tbl_cls = "bri-table"
+
     html_out = f"<div class='table-scroll-wrap'><table class='{tbl_cls}'><tr>{headers}</tr>{''.join(body_rows)}</table></div>"
     st.markdown(html_out, unsafe_allow_html=True)
 
@@ -493,46 +533,61 @@ def render_logistic_dashboard():
     sub_menu = _render_button_tabs(
         sub_options,
         state_key="logistic_sub_nav",
+        qp_key="sub",
         widths=[1.1, 1.3, 1.3, 1.45, 1.75, 1.1],
     )
 
     if sub_menu == "Cassette Stock":
-        df = load_logistic_csv("Stock_Cassette", "A1:F10")
-        _render_simple_html_table(df, "Cassette Stock by Branch", compact=True)
+        with st.spinner("Loading Cassette Stock..."):
+            df = load_logistic_range("Stock_Cassette", "A1:F10")
+        _render_simple_html_table(df, "Cassette Stock by Branch", left_first_col=True, mode="compact")
 
     elif sub_menu == "Thermal Paper Stock":
-        df = load_logistic_csv("Stock_Thermal", "A1:D10")
-        _render_simple_html_table(df, "Thermal Paper Stock by Branch", compact=True)
+        with st.spinner("Loading Thermal Paper Stock..."):
+            df = load_logistic_range("Stock_Thermal", "A1:D10")
+        _render_simple_html_table(df, "Thermal Paper Stock by Branch", left_first_col=True, mode="compact")
 
     elif sub_menu == "Sparepart Inventory":
-        blocks = load_logistic_sheet_blocks("Stock_Sparepart", {
-            "HYOSUNG": (0, 10, 23),
-            "WINCOR": (11, 21, 23),
-            "NCR": (22, 32, 17),
-        })
         merk_choice = _render_button_tabs(
             ["HYOSUNG", "WINCOR", "NCR"],
             state_key="sparepart_merk_nav",
+            qp_key="brand",
             widths=[0.95, 0.95, 0.95, 5.15],
         )
+        with st.spinner(f"Loading Sparepart Inventory ({merk_choice})..."):
+            blocks = load_logistic_sheet_blocks(
+                "Stock_Sparepart",
+                "A1:W32",
+                {
+                    "HYOSUNG": (0, 10, 23),
+                    "WINCOR": (11, 21, 23),
+                    "NCR": (22, 32, 17),
+                },
+            )
         _render_simple_html_table(
             blocks.get(merk_choice, pd.DataFrame()),
             f"Sparepart Inventory — {merk_choice}",
-            left_first_col=False,
-            compact=False,
+            left_first_col=True,
+            mode="wide",
         )
 
     elif sub_menu == "Technicians & Workforce":
-        df = load_logistic_csv("Stock_SDM", "A1:Q10")
-        _render_simple_html_table(df, "Technician & Workforce Allocation", compact=False)
+        with st.spinner("Loading Technicians & Workforce..."):
+            df = load_logistic_range("Stock_SDM", "A1:Q10")
+        _render_simple_html_table(df, "Technician & Workforce Allocation", left_first_col=True, mode="wide")
 
     elif sub_menu == "Preventive Maintenance (PM)":
-        blocks = load_logistic_sheet_blocks("Preventive_Maintenance", {
-            "Machine PM": (0, 3, 5),
-            "Cassette PM": (5, 9, 5),
-        })
+        with st.spinner("Loading Preventive Maintenance..."):
+            blocks = load_logistic_sheet_blocks(
+                "Preventive_Maintenance",
+                "A1:E9",
+                {
+                    "Machine PM": (0, 3, 5),
+                    "Cassette PM": (5, 9, 5),
+                },
+            )
         c1, c2 = st.columns(2, gap="medium")
         with c1:
-            _render_simple_html_table(blocks.get("Machine PM", pd.DataFrame()), "Machine PM", left_first_col=False, compact=True)
+            _render_simple_html_table(blocks.get("Machine PM", pd.DataFrame()), "Machine PM", left_first_col=False, mode="compact")
         with c2:
-            _render_simple_html_table(blocks.get("Cassette PM", pd.DataFrame()), "Cassette PM", left_first_col=False, compact=True)
+            _render_simple_html_table(blocks.get("Cassette PM", pd.DataFrame()), "Cassette PM", left_first_col=False, mode="compact")
