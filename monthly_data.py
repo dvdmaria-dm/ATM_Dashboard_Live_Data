@@ -1,7 +1,7 @@
 # ==============================================================================
 # monthly_data.py
-# Modern gspread Auth, 3-Population Dynamic Fleet Engine (Weekly Standard),
-# Multi-Visit SLM Loader, & Vectorized Analytics
+# gspread-First Data Engine (Preserves Alphanumeric T02... TIDs),
+# 3-Population Dynamic Fleet Engine (Weekly Standard), & Vectorized Analytics
 # ==============================================================================
 
 import urllib.parse
@@ -25,7 +25,7 @@ from monthly_config import (
 
 
 # ==========================================
-# 1. AUTHENTICATION (MODERN GSPREAD)
+# 1. AUTHENTICATION & SAFE SHEET FETCHER
 # ==========================================
 @st.cache_resource
 def get_gspread_client():
@@ -47,9 +47,56 @@ def _gviz_csv_url(spreadsheet_id: str, sheet_name: str, range_name: str = "") ->
     return url
 
 
+def _dedupe_headers(raw_headers: list) -> list:
+    headers = []
+    seen = {}
+    for idx, h in enumerate(raw_headers):
+        name = str(h).strip() or f"col_{idx}"
+        if name in seen:
+            seen[name] += 1
+            headers.append(f"{name}_{seen[name]}")
+        else:
+            seen[name] = 0
+            headers.append(name)
+    return headers
+
+
+def _fetch_sheet_df(spreadsheet_id: str, sheet_name: str) -> pd.DataFrame:
+    """
+    Fetches worksheet via gspread FIRST so mixed-type columns (e.g., numeric TIDs
+    mixed with 'T02...' ECP TIDs) are NEVER silently blanked by Google gviz.
+    Falls back to gviz CSV only if gspread is unavailable.
+    """
+    client = get_gspread_client()
+    if client:
+        try:
+            ws = client.open_by_key(spreadsheet_id).worksheet(sheet_name)
+            raw = ws.get_all_values()
+            if len(raw) >= 2:
+                headers = _dedupe_headers(raw[0])
+                n_cols = len(headers)
+                rows = []
+                for r in raw[1:]:
+                    if any(str(x).strip() for x in r):
+                        padded = r[:n_cols] + [""] * max(0, n_cols - len(r))
+                        rows.append(padded)
+                return pd.DataFrame(rows, columns=headers)
+            return pd.DataFrame()
+        except Exception:
+            pass
+
+    # Fallback to gviz CSV
+    try:
+        return pd.read_csv(_gviz_csv_url(spreadsheet_id, sheet_name), dtype=str, low_memory=False).fillna("")
+    except Exception as e:
+        st.toast(f"Failed to load worksheet '{sheet_name}': {e}", icon="⚠️")
+        return pd.DataFrame()
+
+
 def _clean_tid(series: pd.Series) -> pd.Series:
     return (
-        series.astype(str)
+        series.fillna("")
+        .astype(str)
         .str.replace(r"\.0$", "", regex=True)
         .str.strip()
         .str.upper()
@@ -58,7 +105,8 @@ def _clean_tid(series: pd.Series) -> pd.Series:
 
 def _clean_branch(series: pd.Series) -> pd.Series:
     return (
-        series.astype(str)
+        series.fillna("")
+        .astype(str)
         .str.replace(r"(?i)^KEJAR\s+", "", regex=True)
         .str.strip()
         .str.upper()
@@ -77,23 +125,10 @@ def _clean_optional_text(val) -> str:
 # ==========================================
 @st.cache_data(ttl=1800, show_spinner=False)
 def load_v2_master() -> pd.DataFrame:
-    """Loads AIMS_Master_V2 (Columns A-O) with strict type normalization."""
-    url = _gviz_csv_url(V2_SPREADSHEET_ID, SHEET_V2_MASTER)
-    try:
-        df = pd.read_csv(url, low_memory=False)
-    except Exception:
-        client = get_gspread_client()
-        if not client:
-            return pd.DataFrame()
-        try:
-            ws = client.open_by_key(V2_SPREADSHEET_ID).worksheet(SHEET_V2_MASTER)
-            raw = ws.get_all_values()
-            if len(raw) < 2:
-                return pd.DataFrame()
-            df = pd.DataFrame(raw[1:], columns=raw[0])
-        except Exception as e:
-            st.toast(f"Failed to load AIMS_Master_V2: {e}", icon="⚠️")
-            return pd.DataFrame()
+    """Loads AIMS_Master_V2 (Columns A-O) via gspread-first engine."""
+    df = _fetch_sheet_df(V2_SPREADSHEET_ID, SHEET_V2_MASTER)
+    if df.empty:
+        return pd.DataFrame()
 
     expected_cols = [
         "TANGGAL", "PERIODE", "BULAN", "WEEK", "TID", "LOKASI", "CABANG",
@@ -153,8 +188,8 @@ def load_sync_status() -> dict:
 def load_asset_populations() -> dict:
     """
     Computes the 3 standardized Weekly ATM fleet populations dynamically
-    from 'Status Garansi' in AIMS_MASTER_V2_DB (CRM excluded):
-      1. elastic_complain : Non-Warranty CRO ATMs (~535-536 ATMs)
+    from 'Status Garansi' via gspread-first (preserving all 'T02...' ECP TIDs):
+      1. elastic_complain : Non-Warranty CRO ATMs (~535-536 ATMs, includes ECP + Non-ECP)
       2. df_repeat        : Non-Warranty CRO + TID NON ECP + ATM (~468-470 ATMs)
       3. out_flm          : All FLM ATMs (TID NON ECP + ATM, Warranty & Non-Warranty, ~608 ATMs)
     """
@@ -164,35 +199,11 @@ def load_asset_populations() -> dict:
         "out_flm": {"total": 0, "by_branch": {}},
     }
 
-    url = _gviz_csv_url(V2_SPREADSHEET_ID, SHEET_V2_GARANSI)
-    try:
-        df = pd.read_csv(url, low_memory=False)
-    except Exception:
-        client = get_gspread_client()
-        if not client:
-            return empty_pops
-        try:
-            ws = client.open_by_key(V2_SPREADSHEET_ID).worksheet(SHEET_V2_GARANSI)
-            raw = ws.get_all_values()
-            if len(raw) < 2:
-                return empty_pops
-            headers = []
-            seen = {}
-            for h in raw[0]:
-                if h in seen:
-                    seen[h] += 1
-                    headers.append(f"{h}_{seen[h]}")
-                else:
-                    seen[h] = 0
-                    headers.append(h)
-            df = pd.DataFrame(raw[1:], columns=headers)
-        except Exception:
-            return empty_pops
-
+    df = _fetch_sheet_df(V2_SPREADSHEET_ID, SHEET_V2_GARANSI)
     if df.empty:
         return empty_pops
 
-    # First-occurrence normalized column lookup (safely handles duplicate "Vendor Mesin")
+    # First-occurrence normalized column lookup (handles duplicate 'Vendor Mesin')
     col_map = {}
     for c in df.columns:
         key = c.strip().lower()
@@ -233,7 +244,7 @@ def load_asset_populations() -> dict:
 
     return {
         "elastic_complain": _summarize((is_non_garansi_cro | is_cro_vendor) & is_atm),
-        "df_repeat": _summarize(is_non_garansi_cro & is_non_ecp & is_atm),
+        "df_repeat": _summarize((is_non_garansi_cro | is_cro_vendor) & is_non_ecp & is_atm),
         "out_flm": _summarize(is_non_ecp & is_atm),
     }
 
@@ -244,30 +255,14 @@ def load_asset_populations() -> dict:
 @st.cache_data(ttl=3600, show_spinner=False)
 def load_slm_visit_map(max_visits: int = 3) -> dict:
     """
-    Loads SLM Visit Log from ATM INTEGRATED MONITORING SYSTEM.
+    Loads SLM Visit Log via gspread-first so alphanumeric 'T02...' TIDs are preserved.
     Structure: A=No, B=TID, C=Lokasi, D=Cabang, E=TGL Visit SLM,
                F=Action, G=Bulan, H=Tahun, I=Replace/Repair, J=Part Yang diganti
-    Returns {TID: [up to max_visits most recent visit dicts]}.
     """
     if not SLM_SPREADSHEET_ID or "PASTE_ID" in SLM_SPREADSHEET_ID:
         return {}
 
-    df = pd.DataFrame()
-    url = _gviz_csv_url(SLM_SPREADSHEET_ID, SHEET_SLM_LOG)
-    try:
-        df = pd.read_csv(url, low_memory=False)
-    except Exception:
-        client = get_gspread_client()
-        if client:
-            try:
-                ws = client.open_by_key(SLM_SPREADSHEET_ID).worksheet(SHEET_SLM_LOG)
-                raw = ws.get_all_values()
-                if len(raw) >= 2:
-                    df = pd.DataFrame(raw[1:], columns=raw[0])
-            except Exception as e:
-                st.toast(f"Failed to load SLM Visit Log: {e}", icon="⚠️")
-                return {}
-
+    df = _fetch_sheet_df(SLM_SPREADSHEET_ID, SHEET_SLM_LOG)
     if df.empty or len(df.columns) < 6:
         return {}
 
