@@ -1,6 +1,6 @@
 # ==============================================================================
 # monthly_styles.py
-# Corporate BRI Styling: Precision Fullscreen Balance & Native Button Nav Tabs
+# Corporate BRI Styling: Precision Fullscreen Balance, Compact & Wide Tables
 # ==============================================================================
 
 import streamlit as st
@@ -23,13 +23,11 @@ def inject_custom_css():
         color: #0F172A !important;
         font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
     }
-    /* Balanced vertical gap (not cramped, not bloated) */
     [data-testid="stVerticalBlock"] {
         gap: 0.65rem !important;
     }
     h1, h2, h3 { color: #002B5C !important; font-weight: 700; }
 
-    /* Clean spacing below header iframe */
     iframe[title="streamlit_components_v1.html"],
     div[data-testid="stHtml"] {
         margin-bottom: -4px !important;
@@ -122,6 +120,7 @@ def inject_custom_css():
         width: 100%;
         overflow-x: auto;
         margin-bottom: 10px;
+        padding-bottom: 4px;
     }
     .bri-table {
         width: 100%;
@@ -160,7 +159,7 @@ def inject_custom_css():
         font-weight: 700;
     }
 
-    /* --- COMPACT TABLE (LOGISTICS: CASSETTE, THERMAL, PM) --- */
+    /* --- COMPACT TABLE (CASSETTE, THERMAL, PM) --- */
     .bri-table-compact {
         width: auto !important;
         min-width: 560px;
@@ -175,6 +174,22 @@ def inject_custom_css():
         white-space: nowrap;
     }
 
+    /* --- WIDE TABLE (SPAREPART 23 COLS / TECHNICIANS 17 COLS) --- */
+    .bri-table-wide {
+        width: max-content !important;
+        min-width: 100%;
+    }
+    .bri-table-wide th {
+        padding: 6px 9px !important;
+        font-size: 10.5px !important;
+        white-space: nowrap;
+    }
+    .bri-table-wide td {
+        padding: 5.5px 9px !important;
+        font-size: 11px !important;
+        white-space: nowrap;
+    }
+
     /* --- COMPACT EXPANDER --- */
     [data-testid="stExpander"] summary {
         padding-top: 8px !important;
@@ -182,7 +197,7 @@ def inject_custom_css():
         font-size: 12.5px !important;
     }
 
-    /* --- INSPECT BRANCH LABEL (CLEAN GAP ABOVE BUTTONS) --- */
+    /* --- INSPECT BRANCH LABEL --- */
     .inspect-hint {
         display: block;
         font-size: 11.5px;
@@ -290,7 +305,7 @@ def inject_custom_css():
         font-size: 10.5px;
     }
 
-    /* --- ACTION PLAN BOX (BALANCED WITH RIGHT COLUMN) --- */
+    /* --- ACTION PLAN BOX --- */
     .action-box {
         background-color: #FFFFFF;
         padding: 12px 14px;
