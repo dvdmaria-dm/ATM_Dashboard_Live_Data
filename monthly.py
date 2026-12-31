@@ -35,7 +35,7 @@ df_master = load_v2_master()
 sync_info = load_sync_status()
 asset_pops = load_asset_populations()
 
-# 4. RENDER CORPORATE HEADER + REAL LAST SYNC & LIVE TICKING WIB CLOCK
+# 4. RENDER COMPACT CORPORATE HEADER + REAL LAST SYNC & LIVE TICKING WIB CLOCK
 dot_color = "#10B981" if sync_info["all_ok"] else "#F59E0B"
 sync_summary = html.escape(str(sync_info["summary"]))
 last_sync_txt = html.escape(str(sync_info["last_sync"]))
@@ -55,33 +55,33 @@ header_component_html = f"""
   .corp-header {{
     background: linear-gradient(90deg, #00234B 0%, #003D7A 65%, #00529B 100%);
     color: #FFFFFF;
-    padding: 10px 20px;
+    padding: 7px 18px;
     border-radius: 8px;
     display: flex;
     justify-content: space-between;
     align-items: center;
-    box-shadow: 0 4px 12px rgba(0, 43, 92, 0.16);
+    box-shadow: 0 3px 10px rgba(0, 43, 92, 0.16);
     border-bottom: 3px solid #F37021;
-    min-height: 60px;
+    min-height: 50px;
   }}
   .corp-brand {{
     display: flex;
     align-items: center;
-    gap: 14px;
+    gap: 12px;
   }}
   .corp-brand img {{
-    height: 28px;
+    height: 25px;
     filter: brightness(0) invert(1);
   }}
   .corp-title {{
-    font-size: 17px;
+    font-size: 16px;
     font-weight: 800;
     letter-spacing: 0.6px;
     color: #FFFFFF;
-    line-height: 1.15;
+    line-height: 1.1;
   }}
   .corp-sub {{
-    font-size: 11px;
+    font-size: 10.5px;
     color: #CBD5E1;
     font-weight: 500;
     letter-spacing: 0.4px;
@@ -97,10 +97,10 @@ header_component_html = f"""
     display: flex;
     align-items: center;
     gap: 8px;
-    font-size: 12px;
+    font-size: 11.5px;
     color: #E2E8F0;
     background: rgba(255, 255, 255, 0.10);
-    padding: 6px 14px;
+    padding: 5px 12px;
     border-radius: 20px;
     border: 1px solid rgba(255, 255, 255, 0.18);
     white-space: nowrap;
@@ -109,11 +109,11 @@ header_component_html = f"""
     display: flex;
     align-items: center;
     gap: 6px;
-    font-size: 12px;
+    font-size: 11.5px;
     font-weight: 700;
     color: #FBBF24;
     background: rgba(0, 20, 48, 0.45);
-    padding: 6px 14px;
+    padding: 5px 12px;
     border-radius: 20px;
     border: 1px solid rgba(251, 191, 36, 0.35);
     font-variant-numeric: tabular-nums;
@@ -178,7 +178,7 @@ header_component_html = f"""
 </body>
 </html>
 """
-components.html(header_component_html, height=68)
+components.html(header_component_html, height=58)
 
 if df_master.empty:
     st.error("AIMS_Master_V2 data is empty or failed to load. Please verify V2 DB spreadsheet access.")
