@@ -1,6 +1,6 @@
 # ==============================================================================
 # monthly_styles.py
-# Corporate BRI Styling: Fit-One-Screen Density, Clean Tabs, & Executive Modal
+# Corporate BRI Styling: Precision Fullscreen Balance & Native Button Nav Tabs
 # ==============================================================================
 
 import streamlit as st
@@ -9,10 +9,10 @@ import streamlit as st
 def inject_custom_css():
     st.markdown("""
     <style>
-    /* --- BASE LAYOUT (FIT ONE FULLSCREEN) --- */
+    /* --- BASE LAYOUT (BALANCED FULLSCREEN FIT) --- */
     .block-container {
-        padding-top: 0.3rem !important;
-        padding-bottom: 0.8rem !important;
+        padding-top: 0.45rem !important;
+        padding-bottom: 1.0rem !important;
         padding-left: 2.0rem !important;
         padding-right: 2.0rem !important;
         max-width: 98% !important;
@@ -23,55 +23,72 @@ def inject_custom_css():
         color: #0F172A !important;
         font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
     }
-    /* Tighten vertical gaps between Streamlit elements */
+    /* Balanced vertical gap (not cramped, not bloated) */
     [data-testid="stVerticalBlock"] {
-        gap: 0.45rem !important;
+        gap: 0.65rem !important;
     }
     h1, h2, h3 { color: #002B5C !important; font-weight: 700; }
 
-    /* Tighten header iframe spacing */
+    /* Clean spacing below header iframe */
     iframe[title="streamlit_components_v1.html"],
     div[data-testid="stHtml"] {
-        margin-bottom: -8px !important;
+        margin-bottom: -4px !important;
     }
 
-    /* --- HORIZONTAL TRUE LAZY-LOAD NAVIGATION (Clean Corporate Tabs) --- */
-    div[data-testid="stRadio"] [role="radiogroup"] {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 5px;
-        background-color: #E9EEF5;
-        padding: 3px 4px;
-        border-radius: 8px;
-        border: 1px solid #D8E1EC;
-    }
-    div[data-testid="stRadio"] [role="radiogroup"] label {
-        background-color: transparent !important;
-        padding: 5px 15px !important;
+    /* --- CORPORATE BUTTONS (ACTIVE TAB = PRIMARY | INACTIVE & INSPECT = SECONDARY) --- */
+    button[data-testid="stBaseButton-primary"],
+    button[kind="primary"] {
+        background-color: #002B5C !important;
+        color: #FFFFFF !important;
+        border: 1px solid #002B5C !important;
+        border-bottom: 3px solid #F37021 !important;
         border-radius: 6px !important;
-        margin-right: 0 !important;
-        cursor: pointer !important;
-        transition: all 0.2s ease !important;
-        border: 1px solid transparent !important;
-    }
-    div[data-testid="stRadio"] [role="radiogroup"] label:hover {
-        background-color: #DCE6F2 !important;
-    }
-    div[data-testid="stRadio"] [role="radiogroup"] label p {
-        color: #002B5C !important;
         font-weight: 700 !important;
         font-size: 12.5px !important;
-        margin: 0 !important;
+        min-height: 36px !important;
+        padding: 4px 10px !important;
+        box-shadow: 0 2px 6px rgba(0, 43, 92, 0.22) !important;
+        transition: all 0.2s ease !important;
     }
-    /* Hide default Streamlit radio circle cleanly */
-    div[data-testid="stRadio"] [role="radiogroup"] label > div:first-of-type {
-        display: none !important;
+    button[data-testid="stBaseButton-primary"] p,
+    button[kind="primary"] p {
+        color: #FFFFFF !important;
+        font-weight: 700 !important;
+        font-size: 12.5px !important;
     }
-    div[data-testid="stRadio"] [role="radiogroup"] label:has(input:checked) {
+    button[data-testid="stBaseButton-primary"]:hover,
+    button[kind="primary"]:hover {
+        background-color: #003D7A !important;
+        border-color: #003D7A !important;
+        border-bottom: 3px solid #F37021 !important;
+    }
+
+    button[data-testid="stBaseButton-secondary"],
+    button[kind="secondary"] {
+        background-color: #FFFFFF !important;
+        color: #002B5C !important;
+        border: 1px solid #CBD5E1 !important;
+        border-radius: 6px !important;
+        font-weight: 700 !important;
+        font-size: 12px !important;
+        min-height: 36px !important;
+        padding: 4px 10px !important;
+        transition: all 0.2s ease !important;
+    }
+    button[data-testid="stBaseButton-secondary"] p,
+    button[kind="secondary"] p {
+        color: #002B5C !important;
+        font-weight: 700 !important;
+        font-size: 12px !important;
+    }
+    button[data-testid="stBaseButton-secondary"]:hover,
+    button[kind="secondary"]:hover {
         background-color: #002B5C !important;
-        box-shadow: 0 2px 6px rgba(0, 43, 92, 0.25) !important;
+        border-color: #F37021 !important;
+        color: #FFFFFF !important;
     }
-    div[data-testid="stRadio"] [role="radiogroup"] label:has(input:checked) p {
+    button[data-testid="stBaseButton-secondary"]:hover p,
+    button[kind="secondary"]:hover p {
         color: #FFFFFF !important;
     }
 
@@ -79,10 +96,10 @@ def inject_custom_css():
     .section-title {
         color: #002B5C;
         font-weight: 800;
-        font-size: 13px;
+        font-size: 13.5px;
         letter-spacing: 0.3px;
         margin-top: 4px;
-        margin-bottom: 4px;
+        margin-bottom: 6px;
         display: flex;
         align-items: center;
         justify-content: space-between;
@@ -91,29 +108,29 @@ def inject_custom_css():
         padding-left: 8px;
     }
     .pop-pill {
-        font-size: 10px;
+        font-size: 10.5px;
         font-weight: 700;
         color: #00529B;
         background-color: #E0F2FE;
-        padding: 1px 8px;
+        padding: 2px 9px;
         border-radius: 12px;
         border: 1px solid #BAE6FD;
     }
 
-    /* --- CORPORATE TABLES (CRISP & COMPACT) --- */
+    /* --- CORPORATE TABLES --- */
     .table-scroll-wrap {
         width: 100%;
         overflow-x: auto;
-        margin-bottom: 8px;
+        margin-bottom: 10px;
     }
     .bri-table {
         width: 100%;
         border-collapse: collapse;
         background-color: #FFFFFF;
-        margin-bottom: 6px;
+        margin-bottom: 8px;
         border-radius: 6px;
         overflow: hidden;
-        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+        box-shadow: 0 1px 4px rgba(15, 23, 42, 0.06);
         border: 1px solid #DCE3EC;
     }
     .bri-table th {
@@ -121,19 +138,19 @@ def inject_custom_css():
         color: #FFFFFF;
         text-align: center;
         vertical-align: middle;
-        padding: 6px 8px;
+        padding: 7px 8px;
         font-weight: 700;
-        font-size: 11px;
+        font-size: 11.5px;
         letter-spacing: 0.3px;
         border: 1px solid #003D7A;
     }
     .bri-table td {
         text-align: center;
         vertical-align: middle;
-        padding: 5px 8px;
+        padding: 6.5px 8px;
         border: 1px solid #E2E8F0;
         color: #1E293B;
-        font-size: 11.5px;
+        font-size: 12px;
     }
     .bri-table tr:hover td {
         background-color: #F8FAFC;
@@ -150,44 +167,30 @@ def inject_custom_css():
         max-width: 860px;
     }
     .bri-table-compact th {
-        padding: 7px 18px !important;
+        padding: 8px 18px !important;
         white-space: nowrap;
     }
     .bri-table-compact td {
-        padding: 6px 18px !important;
+        padding: 7px 18px !important;
         white-space: nowrap;
     }
 
     /* --- COMPACT EXPANDER --- */
     [data-testid="stExpander"] summary {
-        padding-top: 6px !important;
-        padding-bottom: 6px !important;
-        font-size: 12px !important;
+        padding-top: 8px !important;
+        padding-bottom: 8px !important;
+        font-size: 12.5px !important;
     }
 
-    /* --- INSPECT BRANCH BUTTON BAR --- */
+    /* --- INSPECT BRANCH LABEL (CLEAN GAP ABOVE BUTTONS) --- */
     .inspect-hint {
-        font-size: 11px;
+        display: block;
+        font-size: 11.5px;
         font-weight: 700;
         color: #002B5C;
-        margin-top: 0px;
-        margin-bottom: 2px;
-    }
-    div[data-testid="stButton"] button {
-        border: 1px solid #CBD5E1 !important;
-        border-radius: 6px !important;
-        font-weight: 700 !important;
-        font-size: 11px !important;
-        padding: 3px 6px !important;
-        min-height: 30px !important;
-        color: #002B5C !important;
-        background-color: #FFFFFF !important;
-        transition: all 0.2s ease !important;
-    }
-    div[data-testid="stButton"] button:hover {
-        border-color: #F37021 !important;
-        background-color: #002B5C !important;
-        color: #FFFFFF !important;
+        margin-top: 6px;
+        margin-bottom: 4px;
+        line-height: 1.4;
     }
 
     /* --- EXECUTIVE BRANCH MODAL (st.dialog) --- */
@@ -287,26 +290,26 @@ def inject_custom_css():
         font-size: 10.5px;
     }
 
-    /* --- ACTION PLAN BOX --- */
+    /* --- ACTION PLAN BOX (BALANCED WITH RIGHT COLUMN) --- */
     .action-box {
         background-color: #FFFFFF;
-        padding: 10px 14px;
+        padding: 12px 14px;
         border: 1px solid #DCE3EC;
         border-left: 4px solid #002B5C;
         border-radius: 6px;
-        font-size: 12px;
+        font-size: 12.5px;
         color: #1E293B;
-        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+        box-shadow: 0 1px 4px rgba(15, 23, 42, 0.05);
         white-space: pre-wrap;
-        min-height: 92px;
-        line-height: 1.45;
+        min-height: 165px;
+        line-height: 1.5;
     }
 
     /* --- KPI CARDS (HOME) --- */
     .kpi-card {
         background-color: #FFFFFF;
         border-radius: 8px;
-        padding: 18px 14px;
+        padding: 20px 14px;
         text-align: center;
         box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
         border: 1px solid #E2E8F0;
@@ -324,14 +327,14 @@ def inject_custom_css():
         font-weight: 800;
         letter-spacing: 0.6px;
         text-transform: uppercase;
-        margin-bottom: 6px;
+        margin-bottom: 8px;
     }
     .kpi-val {
         color: #0F172A;
-        font-size: 34px;
+        font-size: 36px;
         font-weight: 900;
         line-height: 1.1;
-        margin-bottom: 6px;
+        margin-bottom: 8px;
     }
     .kpi-mom {
         display: inline-block;
@@ -340,7 +343,7 @@ def inject_custom_css():
         padding: 2px 10px;
         border-radius: 12px;
         background-color: #F1F5F9;
-        margin-bottom: 5px;
+        margin-bottom: 6px;
     }
     .kpi-sub {
         color: #475569;
@@ -359,8 +362,8 @@ def inject_custom_css():
     .exec-banner {
         background: linear-gradient(120deg, #00234B 0%, #003D7A 70%, #00529B 100%);
         border-radius: 8px;
-        padding: 24px 34px;
-        margin-top: 8px;
+        padding: 28px 36px;
+        margin-top: 10px;
         display: flex;
         justify-content: space-between;
         align-items: center;
@@ -368,30 +371,30 @@ def inject_custom_css():
     }
     .exec-left {
         border-left: 5px solid #F37021;
-        padding-left: 20px;
+        padding-left: 22px;
     }
     .exec-title {
         color: #FBBF24;
-        font-size: 25px;
+        font-size: 26px;
         font-weight: 800;
         letter-spacing: 0.8px;
         margin-bottom: 4px;
     }
     .exec-sub {
         color: #FFFFFF;
-        font-size: 14.5px;
+        font-size: 15px;
         font-weight: 700;
         letter-spacing: 0.5px;
-        margin-bottom: 10px;
+        margin-bottom: 12px;
     }
     .exec-meta {
         color: #CBD5E1;
-        font-size: 12.5px;
+        font-size: 13px;
         font-weight: 500;
-        line-height: 1.5;
+        line-height: 1.55;
     }
     .exec-logo img {
-        height: 56px;
+        height: 60px;
         filter: brightness(0) invert(1);
     }
     </style>
