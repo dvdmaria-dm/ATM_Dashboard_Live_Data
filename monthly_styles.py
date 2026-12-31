@@ -1,6 +1,6 @@
 # ==============================================================================
 # monthly_styles.py
-# Styling Korporat BRI Modern, Bersih, Responsif, & Tabel Compact Logistic
+# Corporate BRI Styling: Clean Layout, Compact Tables, & Executive Modal Design
 # ==============================================================================
 
 import streamlit as st
@@ -25,7 +25,7 @@ def inject_custom_css():
     }
     h1, h2, h3 { color: #002B5C !important; font-weight: 700; }
 
-    /* Rapatkan iframe header agar tidak ada spasi kosong berlebih */
+    /* Tighten header iframe spacing */
     iframe[title="streamlit_components_v1.html"],
     div[data-testid="stHtml"] {
         margin-bottom: -6px !important;
@@ -59,11 +59,9 @@ def inject_custom_css():
         font-size: 13px !important;
         margin: 0 !important;
     }
-    /* Sembunyikan lingkaran radio default */
     div[data-testid="stRadio"] [role="radiogroup"] label > div:first-child {
         display: none !important;
     }
-    /* State Aktif */
     div[data-testid="stRadio"] [role="radiogroup"] label:has(input:checked) {
         background-color: #002B5C !important;
         box-shadow: 0 2px 6px rgba(0, 43, 92, 0.25) !important;
@@ -82,9 +80,19 @@ def inject_custom_css():
         margin-bottom: 6px;
         display: flex;
         align-items: center;
+        justify-content: space-between;
         gap: 8px;
         border-left: 4px solid #F37021;
         padding-left: 8px;
+    }
+    .pop-pill {
+        font-size: 10.5px;
+        font-weight: 700;
+        color: #00529B;
+        background-color: #E0F2FE;
+        padding: 2px 9px;
+        border-radius: 12px;
+        border: 1px solid #BAE6FD;
     }
 
     /* --- CORPORATE TABLES --- */
@@ -97,7 +105,7 @@ def inject_custom_css():
         width: 100%;
         border-collapse: collapse;
         background-color: #FFFFFF;
-        margin-bottom: 14px;
+        margin-bottom: 12px;
         border-radius: 6px;
         overflow: hidden;
         box-shadow: 0 1px 4px rgba(15, 23, 42, 0.06);
@@ -130,7 +138,7 @@ def inject_custom_css():
         font-weight: 700;
     }
 
-    /* --- COMPACT TABLE (KHUSUS LOGISTIC: CASSETTE, THERMAL, PM) --- */
+    /* --- COMPACT TABLE (LOGISTICS: CASSETTE, THERMAL, PM) --- */
     .bri-table-compact {
         width: auto !important;
         min-width: 560px;
@@ -145,80 +153,124 @@ def inject_custom_css():
         white-space: nowrap;
     }
 
-    /* --- DRILL-DOWN TID CARDS --- */
-    details > summary {
-        list-style: none;
-        cursor: pointer;
-        color: #002B5C;
+    /* --- INSPECT BRANCH BUTTON BAR --- */
+    .inspect-hint {
+        font-size: 11.5px;
         font-weight: 700;
-        outline: none;
-    }
-    details summary::-webkit-details-marker { display: none; }
-
-    .drill-box {
-        margin-top: 8px;
-        background-color: #F8FAFC;
-        border: 1px solid #CBD5E1;
-        border-radius: 6px;
-        padding: 8px;
-        text-align: left;
-        font-size: 11px;
-    }
-    .drill-meta {
-        display: flex;
-        justify-content: space-between;
-        padding-bottom: 5px;
+        color: #475569;
+        margin-top: -2px;
         margin-bottom: 6px;
-        border-bottom: 1px solid #CBD5E1;
-        color: #334155;
-        font-size: 10.5px;
     }
-    .tid-item {
-        padding: 6px 0;
-        border-bottom: 1px dashed #CBD5E1;
+    div[data-testid="stButton"] button {
+        border: 1px solid #CBD5E1 !important;
+        border-radius: 6px !important;
+        font-weight: 700 !important;
+        font-size: 11.5px !important;
+        color: #002B5C !important;
+        background-color: #FFFFFF !important;
+        transition: all 0.2s ease !important;
     }
-    .tid-item:last-child { border-bottom: none; }
-    .tid-top {
+    div[data-testid="stButton"] button:hover {
+        border-color: #F37021 !important;
+        background-color: #002B5C !important;
+        color: #FFFFFF !important;
+    }
+
+    /* --- EXECUTIVE BRANCH MODAL (st.dialog) --- */
+    .modal-header-bar {
+        background: linear-gradient(90deg, #00234B 0%, #00529B 100%);
+        color: #FFFFFF;
+        padding: 12px 18px;
+        border-radius: 8px;
+        border-left: 5px solid #F37021;
         display: flex;
         justify-content: space-between;
         align-items: center;
-        gap: 6px;
+        margin-bottom: 14px;
+    }
+    .modal-branch-name {
+        font-size: 18px;
+        font-weight: 800;
+        letter-spacing: 0.5px;
+        color: #FFFFFF;
+    }
+    .modal-branch-sub {
+        font-size: 11.5px;
+        color: #CBD5E1;
+        margin-top: 2px;
+    }
+    .modal-kpi-grid {
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        gap: 10px;
+        margin-bottom: 14px;
+    }
+    .modal-kpi-card {
+        background-color: #F8FAFC;
+        border: 1px solid #DCE3EC;
+        border-top: 3px solid #002B5C;
+        border-radius: 6px;
+        padding: 10px 8px;
+        text-align: center;
+    }
+    .modal-kpi-lbl {
+        font-size: 10px;
+        font-weight: 700;
+        color: #64748B;
+        text-transform: uppercase;
+        letter-spacing: 0.4px;
+    }
+    .modal-kpi-val {
+        font-size: 19px;
+        font-weight: 800;
+        color: #0F172A;
+        margin-top: 3px;
     }
     .badge-merk {
         display: inline-block;
         background-color: #E0F2FE;
         color: #0369A1;
-        font-size: 9.5px;
+        font-size: 10px;
         font-weight: 700;
-        padding: 1px 5px;
-        border-radius: 3px;
-        margin-left: 4px;
+        padding: 1px 6px;
+        border-radius: 4px;
+        margin-top: 3px;
     }
-    .badge-slm {
+    .badge-slm-replace {
         display: inline-block;
         background-color: #FEF3C7;
         color: #B45309;
-        font-size: 9.5px;
+        font-size: 10px;
         font-weight: 700;
-        padding: 1px 5px;
-        border-radius: 3px;
-        margin-right: 4px;
+        padding: 1px 6px;
+        border-radius: 4px;
+        margin-right: 5px;
     }
-    .tid-detail {
-        color: #475569;
+    .badge-slm-repair {
+        display: inline-block;
+        background-color: #DCFCE7;
+        color: #15803D;
         font-size: 10px;
-        margin-top: 2px;
-        line-height: 1.3;
+        font-weight: 700;
+        padding: 1px 6px;
+        border-radius: 4px;
+        margin-right: 5px;
     }
-    .tid-slm {
-        margin-top: 4px;
-        background-color: #FFFFFF;
-        border-left: 3px solid #00529B;
+    .slm-entry {
         padding: 4px 6px;
+        margin-bottom: 4px;
+        background-color: #F8FAFC;
+        border-left: 3px solid #00529B;
         border-radius: 0 4px 4px 0;
-        font-size: 10px;
-        color: #334155;
-        line-height: 1.3;
+        text-align: left;
+        font-size: 11px;
+        line-height: 1.35;
+    }
+    .slm-entry:last-child { margin-bottom: 0; }
+    .slm-part {
+        color: #00529B;
+        font-weight: 600;
+        font-size: 10.5px;
     }
 
     /* --- ACTION PLAN BOX --- */
@@ -240,7 +292,7 @@ def inject_custom_css():
     .kpi-card {
         background-color: #FFFFFF;
         border-radius: 8px;
-        padding: 20px 16px;
+        padding: 20px 14px;
         text-align: center;
         box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
         border: 1px solid #E2E8F0;
@@ -277,9 +329,16 @@ def inject_custom_css():
         margin-bottom: 6px;
     }
     .kpi-sub {
-        color: #64748B;
+        color: #475569;
         font-size: 11px;
         font-weight: 600;
+        line-height: 1.35;
+    }
+    .kpi-fleet-tag {
+        color: #00529B;
+        font-size: 10px;
+        font-weight: 700;
+        margin-top: 3px;
     }
 
     /* --- EXECUTIVE BANNER (HOME) --- */
@@ -315,7 +374,7 @@ def inject_custom_css():
         color: #CBD5E1;
         font-size: 13px;
         font-weight: 500;
-        line-height: 1.5;
+        line-height: 1.55;
     }
     .exec-logo img {
         height: 60px;
