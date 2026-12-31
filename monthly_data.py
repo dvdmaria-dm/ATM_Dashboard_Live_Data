@@ -1,7 +1,7 @@
 # ==============================================================================
 # monthly_data.py
 # gspread-First Data Engine (Preserves Alphanumeric T02... TIDs),
-# 3-Population Dynamic Fleet Engine (Weekly Standard), & Vectorized Analytics
+# 3-Population Dynamic Fleet Engine (Weekly Standard), & Targeted Logistic Fetch
 # ==============================================================================
 
 import urllib.parse
@@ -61,11 +61,23 @@ def _dedupe_headers(raw_headers: list) -> list:
     return headers
 
 
+def _rows_to_df(raw_rows: list) -> pd.DataFrame:
+    """Safely converts raw gspread rows to DataFrame with exact column padding."""
+    non_empty = [r for r in raw_rows if any(str(x).strip() for x in r)]
+    if not non_empty:
+        return pd.DataFrame()
+    max_cols = max(len(r) for r in non_empty)
+    padded = [r[:max_cols] + [""] * max(0, max_cols - len(r)) for r in non_empty]
+    headers = [str(h).strip() for h in padded[0]]
+    if len(padded) == 1:
+        return pd.DataFrame(columns=headers)
+    return pd.DataFrame(padded[1:], columns=headers)
+
+
 def _fetch_sheet_df(spreadsheet_id: str, sheet_name: str) -> pd.DataFrame:
     """
     Fetches worksheet via gspread FIRST so mixed-type columns (e.g., numeric TIDs
     mixed with 'T02...' ECP TIDs) are NEVER silently blanked by Google gviz.
-    Falls back to gviz CSV only if gspread is unavailable.
     """
     client = get_gspread_client()
     if client:
@@ -85,7 +97,6 @@ def _fetch_sheet_df(spreadsheet_id: str, sheet_name: str) -> pd.DataFrame:
         except Exception:
             pass
 
-    # Fallback to gviz CSV
     try:
         return pd.read_csv(_gviz_csv_url(spreadsheet_id, sheet_name), dtype=str, low_memory=False).fillna("")
     except Exception as e:
@@ -189,9 +200,9 @@ def load_asset_populations() -> dict:
     """
     Computes the 3 standardized Weekly ATM fleet populations dynamically
     from 'Status Garansi' via gspread-first (preserving all 'T02...' ECP TIDs):
-      1. elastic_complain : Non-Warranty CRO ATMs (~535-536 ATMs, includes ECP + Non-ECP)
+      1. elastic_complain : Non-Warranty CRO ATMs (~535-536 ATMs)
       2. df_repeat        : Non-Warranty CRO + TID NON ECP + ATM (~468-470 ATMs)
-      3. out_flm          : All FLM ATMs (TID NON ECP + ATM, Warranty & Non-Warranty, ~608 ATMs)
+      3. out_flm          : All FLM ATMs (TID NON ECP + ATM, ~608 ATMs)
     """
     empty_pops = {
         "elastic_complain": {"total": 0, "by_branch": {}},
@@ -203,7 +214,6 @@ def load_asset_populations() -> dict:
     if df.empty:
         return empty_pops
 
-    # First-occurrence normalized column lookup (handles duplicate 'Vendor Mesin')
     col_map = {}
     for c in df.columns:
         key = c.strip().lower()
@@ -254,11 +264,7 @@ def load_asset_populations() -> dict:
 # ==========================================
 @st.cache_data(ttl=3600, show_spinner=False)
 def load_slm_visit_map(max_visits: int = 3) -> dict:
-    """
-    Loads SLM Visit Log via gspread-first so alphanumeric 'T02...' TIDs are preserved.
-    Structure: A=No, B=TID, C=Lokasi, D=Cabang, E=TGL Visit SLM,
-               F=Action, G=Bulan, H=Tahun, I=Replace/Repair, J=Part Yang diganti
-    """
+    """Loads SLM Visit Log via gspread-first so alphanumeric 'T02...' TIDs are preserved."""
     if not SLM_SPREADSHEET_ID or "PASTE_ID" in SLM_SPREADSHEET_ID:
         return {}
 
@@ -361,34 +367,64 @@ def load_followup_tables() -> dict:
 
 
 @st.cache_data(ttl=3600, show_spinner=False)
-def load_logistic_csv(sheet_name: str, range_name: str) -> pd.DataFrame:
+def load_logistic_range(sheet_name: str, range_name: str) -> pd.DataFrame:
+    """Targeted range fetch (gspread-first with gviz CSV fallback) for Logistic sheets."""
+    client = get_gspread_client()
+    if client:
+        try:
+            raw = client.open_by_key(LEGACY_SPREADSHEET_ID).worksheet(sheet_name).get(range_name)
+            if raw:
+                return _rows_to_df(raw)
+        except Exception:
+            pass
+
     url = _gviz_csv_url(LEGACY_SPREADSHEET_ID, sheet_name, range_name)
     try:
-        return pd.read_csv(url).fillna("")
+        return pd.read_csv(url, dtype=str).fillna("")
     except Exception:
         return pd.DataFrame()
 
 
 @st.cache_data(ttl=3600, show_spinner=False)
-def load_logistic_sheet_blocks(worksheet_name: str, block_slices: dict) -> dict:
-    """Single-fetch 1 worksheet via gspread, then slice multiple ranges in memory."""
+def load_logistic_sheet_blocks(worksheet_name: str, fetch_range: str, block_slices: dict) -> dict:
+    """
+    Targeted single-range fetch (e.g., 'A1:W32' instead of full-sheet get_all_values),
+    with automatic row padding and gviz CSV fallback.
+    """
     out = {k: pd.DataFrame() for k in block_slices}
+    raw = []
+
     client = get_gspread_client()
-    if not client:
-        return out
-    try:
-        raw = client.open_by_key(LEGACY_SPREADSHEET_ID).worksheet(worksheet_name).get_all_values()
-        if not raw:
+    if client:
+        try:
+            raw = client.open_by_key(LEGACY_SPREADSHEET_ID).worksheet(worksheet_name).get(fetch_range)
+        except Exception:
+            raw = []
+
+    if not raw:
+        try:
+            df_fb = pd.read_csv(
+                _gviz_csv_url(LEGACY_SPREADSHEET_ID, worksheet_name, fetch_range),
+                header=None,
+                dtype=str,
+            ).fillna("")
+            raw = df_fb.values.tolist()
+        except Exception:
             return out
-        for name, (r0, r1, c1) in block_slices.items():
-            sub = [row[:c1] for row in raw[r0:r1] if any(str(x).strip() for x in row[:c1])]
-            if len(sub) > 1:
-                out[name] = pd.DataFrame(sub[1:], columns=sub[0])
-            elif len(sub) == 1:
-                out[name] = pd.DataFrame(columns=sub[0])
+
+    if not raw:
         return out
-    except Exception:
-        return out
+
+    for name, (r0, r1, c1) in block_slices.items():
+        sliced = raw[r0:r1]
+        trimmed = [
+            (r[:c1] + [""] * max(0, c1 - len(r)))
+            for r in sliced
+            if any(str(x).strip() for x in r[:c1])
+        ]
+        if trimmed:
+            out[name] = _rows_to_df(trimmed)
+    return out
 
 
 # ==========================================
