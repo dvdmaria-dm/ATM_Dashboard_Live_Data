@@ -1,6 +1,7 @@
 # ==============================================================================
 # monthly_views.py
 # Modular UI Renderers (100% English): Home, Category Dashboard, & Logistics
+# Includes Smart Anti-Overlap Chart Labels & Native Button Sub-Navigation
 # ==============================================================================
 
 import html
@@ -40,6 +41,22 @@ def _translate_followup_label(raw_text) -> str:
     txt = str(raw_text).strip() if pd.notna(raw_text) else ""
     key = txt.lower()
     return FOLLOWUP_LABEL_TRANSLATIONS.get(key, txt)
+
+
+def _render_button_tabs(options: list, state_key: str, widths: list | None = None) -> str:
+    """Reliable button-based tab bar immune to BaseWeb radio DOM changes."""
+    if state_key not in st.session_state or st.session_state[state_key] not in options:
+        st.session_state[state_key] = options[0]
+
+    col_spec = widths if widths else [1] * len(options)
+    cols = st.columns(col_spec, gap="small")
+    for idx, opt in enumerate(options):
+        with cols[idx]:
+            btn_type = "primary" if st.session_state[state_key] == opt else "secondary"
+            if st.button(opt, key=f"{state_key}_btn_{idx}", type=btn_type, use_container_width=True):
+                st.session_state[state_key] = opt
+                st.rerun()
+    return st.session_state[state_key]
 
 
 # ==========================================
@@ -110,8 +127,8 @@ def render_home(df_master: pd.DataFrame, m1: pd.Period, m2: pd.Period, m3: pd.Pe
     max_y = max(df_trend[["M1", "M2", "M3"]].max().max(), 10)
     fig.update_layout(
         barmode="group",
-        height=235,
-        margin=dict(l=15, r=15, t=26, b=8),
+        height=265,
+        margin=dict(l=15, r=15, t=28, b=10),
         plot_bgcolor="white",
         paper_bgcolor="white",
         legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="center", x=0.5),
@@ -143,7 +160,7 @@ def render_home(df_master: pd.DataFrame, m1: pd.Period, m2: pd.Period, m3: pd.Pe
 
 
 # ==========================================
-# 2. VIEW: CATEGORY DASHBOARD (FIT-ONE-SCREEN)
+# 2. VIEW: CATEGORY DASHBOARD (BALANCED FULLSCREEN FIT)
 # ==========================================
 def render_category_dashboard(
     kat_name: str,
@@ -309,14 +326,14 @@ def render_category_dashboard(
 
         with st.expander(f"✏️ Update Action Plan & Summary ({m3_str} — {kat_name})"):
             with st.form(key=f"form_{kat_name}"):
-                new_act = st.text_area("Next Month Action Plan:", value=act_plan, height=85)
+                new_act = st.text_area("Next Month Action Plan:", value=act_plan, height=90)
                 ca, cb = st.columns(2)
                 new_q1 = ca.number_input(ACTION_LABELS[0], value=q1, min_value=0, step=1)
                 new_q2 = cb.number_input(ACTION_LABELS[1], value=q2, min_value=0, step=1)
                 new_q3 = ca.number_input(ACTION_LABELS[2], value=q3, min_value=0, step=1)
                 new_q4 = cb.number_input(ACTION_LABELS[3], value=q4, min_value=0, step=1)
 
-                if st.form_submit_button("Save to Database", use_container_width=True):
+                if st.form_submit_button("Save to Database", type="primary", use_container_width=True):
                     ok, msg = save_dashboard_input(m3_str, kat_name, new_act, new_q1, new_q2, new_q3, new_q4)
                     if ok:
                         st.success(msg)
@@ -324,11 +341,22 @@ def render_category_dashboard(
                     else:
                         st.error(msg)
 
-        # --- TOP 5 BRANCHES (FIT-ONE-SCREEN CHART + TABLE + MODAL BUTTONS) ---
+        # --- TOP 5 BRANCHES (BALANCED 215px CHART + ANTI-OVERLAP LABELS + MODAL BUTTONS) ---
         df_branches = build_branch_summary(df_kat, m1, m2, m3, branch_asset_map, calc_method)
         if not df_branches.empty:
             df_top5 = df_branches.head(5)
             y_max = max(int(df_top5["M2"].max()), int(df_top5["M3"].max()), 5)
+
+            # Smart label placement: higher line above, lower line below (prevents collision)
+            pos_m2 = []
+            pos_m3 = []
+            for v2, v3 in zip(df_top5["M2"], df_top5["M3"]):
+                if v3 >= v2:
+                    pos_m3.append("top center")
+                    pos_m2.append("bottom center")
+                else:
+                    pos_m2.append("top center")
+                    pos_m3.append("bottom center")
 
             st.markdown(
                 f"<div class='section-title'><span>{_esc(kat_name)} Trend — Top 5 Branches</span></div>",
@@ -338,27 +366,27 @@ def render_category_dashboard(
             fig.add_trace(go.Scatter(
                 x=df_top5["CABANG"], y=df_top5["M2"],
                 mode="lines+markers+text", name=m2.strftime("%B"),
-                text=df_top5["M2"], textposition="top center",
-                textfont=dict(color=COLORS["blue"], size=11, family="Arial Black"),
-                line=dict(color=COLORS["blue"], width=2.8),
-                marker=dict(size=6), cliponaxis=False,
+                text=df_top5["M2"], textposition=pos_m2,
+                textfont=dict(color=COLORS["blue"], size=11.5, family="Arial Black"),
+                line=dict(color=COLORS["blue"], width=3),
+                marker=dict(size=6.5), cliponaxis=False,
             ))
             fig.add_trace(go.Scatter(
                 x=df_top5["CABANG"], y=df_top5["M3"],
                 mode="lines+markers+text", name=m3.strftime("%B"),
-                text=df_top5["M3"], textposition="top center",
-                textfont=dict(color=COLORS["red"], size=11, family="Arial Black"),
-                line=dict(color=COLORS["red"], width=2.8),
-                marker=dict(size=6), cliponaxis=False,
+                text=df_top5["M3"], textposition=pos_m3,
+                textfont=dict(color=COLORS["red"], size=11.5, family="Arial Black"),
+                line=dict(color=COLORS["red"], width=3),
+                marker=dict(size=6.5), cliponaxis=False,
             ))
             fig.update_layout(
-                height=175,
-                margin=dict(l=8, r=8, t=22, b=6),
+                height=215,
+                margin=dict(l=10, r=10, t=26, b=10),
                 plot_bgcolor="white",
                 paper_bgcolor="white",
                 legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="center", x=0.5, font=dict(size=11)),
-                xaxis=dict(showgrid=True, gridcolor="#EDF2F7", tickfont=dict(size=10.5)),
-                yaxis=dict(showgrid=True, gridcolor="#EDF2F7", tickfont=dict(size=10.5), range=[0, y_max * 1.28]),
+                xaxis=dict(showgrid=True, gridcolor="#EDF2F7", tickfont=dict(size=11)),
+                yaxis=dict(showgrid=True, gridcolor="#EDF2F7", tickfont=dict(size=11), range=[0, y_max * 1.25]),
             )
             st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
 
@@ -390,9 +418,9 @@ def render_category_dashboard(
             )
             st.markdown(table_top5_html, unsafe_allow_html=True)
 
-            # Option B: Compact Quick-Inspect Modal Triggers (Fully Visible in Fullscreen)
+            # Option B: Cleanly Spaced Modal Triggers
             st.markdown(
-                "<div class='inspect-hint'>🔍 Inspect Branch Top TIDs & SLM History:</div>",
+                "<span class='inspect-hint'>🔍 Inspect Branch Top TIDs & SLM History:</span>",
                 unsafe_allow_html=True,
             )
             btn_cols = st.columns(len(df_top5), gap="small")
@@ -401,6 +429,7 @@ def render_category_dashboard(
                     if st.button(
                         row.CABANG,
                         key=f"modal_btn_{kat_name}_{m3_str}_{row.CABANG}",
+                        type="secondary",
                         use_container_width=True,
                     ):
                         df_branch_m3 = df_m3[df_m3["CABANG"] == row.CABANG]
@@ -421,7 +450,7 @@ def render_category_dashboard(
 
 
 # ==========================================
-# 3. VIEW: LOGISTIC DASHBOARD (100% ENGLISH + TRUE LAZY LOAD)
+# 3. VIEW: LOGISTIC DASHBOARD (NATIVE BUTTON SUB-TABS)
 # ==========================================
 def _render_simple_html_table(
     df: pd.DataFrame,
@@ -454,18 +483,17 @@ def _render_simple_html_table(
 def render_logistic_dashboard():
     st.markdown("<div class='section-title'><span>Logistics & Workforce Management</span></div>", unsafe_allow_html=True)
 
-    sub_menu = st.radio(
-        "Logistics Sub-Menu",
-        [
-            "Cassette Stock",
-            "Thermal Paper Stock",
-            "Sparepart Inventory",
-            "Technicians & Workforce",
-            "Preventive Maintenance (PM)",
-        ],
-        horizontal=True,
-        label_visibility="collapsed",
-        key="logistic_sub_nav",
+    sub_options = [
+        "Cassette Stock",
+        "Thermal Paper Stock",
+        "Sparepart Inventory",
+        "Technicians & Workforce",
+        "Preventive Maintenance (PM)",
+    ]
+    sub_menu = _render_button_tabs(
+        sub_options,
+        state_key="logistic_sub_nav",
+        widths=[1.1, 1.3, 1.3, 1.45, 1.75, 1.1],
     )
 
     if sub_menu == "Cassette Stock":
@@ -482,12 +510,10 @@ def render_logistic_dashboard():
             "WINCOR": (11, 21, 23),
             "NCR": (22, 32, 17),
         })
-        merk_choice = st.radio(
-            "Select Machine Brand",
+        merk_choice = _render_button_tabs(
             ["HYOSUNG", "WINCOR", "NCR"],
-            horizontal=True,
-            label_visibility="collapsed",
-            key="sparepart_merk_nav",
+            state_key="sparepart_merk_nav",
+            widths=[0.95, 0.95, 0.95, 5.15],
         )
         _render_simple_html_table(
             blocks.get(merk_choice, pd.DataFrame()),
