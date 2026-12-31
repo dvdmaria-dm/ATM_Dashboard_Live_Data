@@ -1,7 +1,7 @@
 # ==============================================================================
 # monthly.py
 # Main Entry Point — BRI Monthly ATM Performance Review (V2 Modular, 100% EN)
-# Native Button-Tab Navigation (Zero Radio CSS Hacks) + Balanced Fullscreen Fit
+# Callback-Driven Navigation + URL Query Params Persistence (Anti-Reset to Home)
 # ==============================================================================
 
 import html
@@ -31,12 +31,41 @@ st.set_page_config(
 # 2. INJECT CORPORATE CSS
 inject_custom_css()
 
-# 3. LOAD CORE V2 DATA & 3-POPULATION FLEET ENGINE
+
+# 3. SAFE NAVIGATION CALLBACKS (ZERO st.rerun() + URL PERSISTENCE)
+def _get_qp(key: str, default: str = "") -> str:
+    try:
+        val = st.query_params.get(key, default)
+        if isinstance(val, list):
+            return str(val[0]) if val else default
+        return str(val) if val is not None else default
+    except Exception:
+        return default
+
+
+def _set_main_page(page_name: str):
+    st.session_state["main_nav_page"] = page_name
+    try:
+        st.query_params["page"] = page_name
+    except Exception:
+        pass
+
+
+def _force_refresh_cache():
+    st.cache_data.clear()
+
+
+# Restore navigation from URL query params if session_state was reset
+if "main_nav_page" not in st.session_state or st.session_state["main_nav_page"] not in NAV_PAGES:
+    qp_page = _get_qp("page", NAV_PAGES[0])
+    st.session_state["main_nav_page"] = qp_page if qp_page in NAV_PAGES else NAV_PAGES[0]
+
+# 4. LOAD CORE V2 DATA & 3-POPULATION FLEET ENGINE
 df_master = load_v2_master()
 sync_info = load_sync_status()
 asset_pops = load_asset_populations()
 
-# 4. RENDER CORPORATE HEADER + REAL LAST SYNC & LIVE TICKING WIB CLOCK
+# 5. RENDER CORPORATE HEADER + REAL LAST SYNC & LIVE TICKING WIB CLOCK
 dot_color = "#10B981" if sync_info["all_ok"] else "#F59E0B"
 sync_summary = html.escape(str(sync_info["summary"]))
 last_sync_txt = html.escape(str(sync_info["last_sync"]))
@@ -185,22 +214,25 @@ if df_master.empty:
     st.error("AIMS_Master_V2 data is empty or failed to load. Please verify V2 DB spreadsheet access.")
     st.stop()
 
-# 5. PREPARE AVAILABLE PERIODS & NAVIGATION STATE
+# 6. PREPARE AVAILABLE PERIODS
 available_periods = sorted(df_master["Periode"].unique())
 period_labels = [p.strftime("%B %Y") for p in available_periods]
 
-if "main_nav_page" not in st.session_state or st.session_state.main_nav_page not in NAV_PAGES:
-    st.session_state.main_nav_page = NAV_PAGES[0]
-
-# 6. FLAT CONTROL BAR (6 NATIVE TAB BUTTONS + SPACER + PERIOD SELECTBOX + REFRESH)
+# 7. FLAT CONTROL BAR (CALLBACK-DRIVEN TAB BUTTONS + PERIOD SELECTBOX + REFRESH)
+active_page = st.session_state["main_nav_page"]
 bar_cols = st.columns([0.75, 0.80, 0.95, 1.00, 0.90, 0.85, 1.25, 1.35, 0.38], vertical_alignment="center", gap="small")
 
 for idx, page in enumerate(NAV_PAGES):
     with bar_cols[idx]:
-        btn_type = "primary" if st.session_state.main_nav_page == page else "secondary"
-        if st.button(page, key=f"main_nav_{page}", type=btn_type, use_container_width=True):
-            st.session_state.main_nav_page = page
-            st.rerun()
+        btn_type = "primary" if active_page == page else "secondary"
+        st.button(
+            page,
+            key=f"main_nav_{page}",
+            type=btn_type,
+            use_container_width=True,
+            on_click=_set_main_page,
+            args=(page,),
+        )
 
 with bar_cols[7]:
     selected_label = st.selectbox(
@@ -212,11 +244,14 @@ with bar_cols[7]:
     )
 
 with bar_cols[8]:
-    if st.button("🔄", help="Force refresh latest data from Google Sheets", type="secondary", use_container_width=True):
-        st.cache_data.clear()
-        st.rerun()
-
-active_page = st.session_state.main_nav_page
+    st.button(
+        "🔄",
+        key="force_refresh_btn",
+        help="Force refresh latest data from Google Sheets",
+        type="secondary",
+        use_container_width=True,
+        on_click=_force_refresh_cache,
+    )
 
 sel_idx = period_labels.index(selected_label)
 m3 = available_periods[sel_idx]
@@ -224,7 +259,7 @@ m2 = available_periods[sel_idx - 1] if sel_idx >= 1 else m3
 m1 = available_periods[sel_idx - 2] if sel_idx >= 2 else m2
 m3_str = m3.strftime("%B %Y")
 
-# 7. TRUE LAZY-LOAD ROUTING
+# 8. TRUE LAZY-LOAD ROUTING
 if active_page == "Home":
     render_home(df_master, m1, m2, m3, asset_pops)
 elif active_page in CATEGORIES:
