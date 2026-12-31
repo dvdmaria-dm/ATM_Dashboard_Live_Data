@@ -50,7 +50,6 @@ def render_home(df_master: pd.DataFrame, m1: pd.Period, m2: pd.Period, m3: pd.Pe
     df_m2 = df_master[df_master["Periode"] == m2]
     df_m3 = df_master[df_master["Periode"] == m3]
 
-    # --- 4 EXECUTIVE KPI CARDS (EACH USING ITS OWN WEEKLY FLEET BASIS) ---
     cols = st.columns(4, gap="medium")
     trend_records = []
 
@@ -86,7 +85,6 @@ def render_home(df_master: pd.DataFrame, m1: pd.Period, m2: pd.Period, m3: pd.Pe
             )
             st.markdown(kpi_html, unsafe_allow_html=True)
 
-    # --- 3-MONTH EXECUTIVE TREND OVERVIEW ---
     st.markdown(
         f"<div class='section-title'><span>3-Month Incident Trend ({m1.strftime('%b')} – {m3.strftime('%b %Y')})</span></div>",
         unsafe_allow_html=True,
@@ -112,17 +110,16 @@ def render_home(df_master: pd.DataFrame, m1: pd.Period, m2: pd.Period, m3: pd.Pe
     max_y = max(df_trend[["M1", "M2", "M3"]].max().max(), 10)
     fig.update_layout(
         barmode="group",
-        height=250,
-        margin=dict(l=15, r=15, t=30, b=10),
+        height=235,
+        margin=dict(l=15, r=15, t=26, b=8),
         plot_bgcolor="white",
         paper_bgcolor="white",
         legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="center", x=0.5),
         yaxis=dict(showgrid=True, gridcolor="#EDF2F7", range=[0, max_y * 1.22]),
         xaxis=dict(tickfont=dict(size=12, color="#002B5C")),
     )
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
 
-    # --- EXECUTIVE PRESENTATION COVER BANNER ---
     today_str = datetime.now().strftime("%A, %d %B %Y")
     fleet_ec = asset_pops["elastic_complain"]["total"]
     fleet_df = asset_pops["df_repeat"]["total"]
@@ -146,7 +143,7 @@ def render_home(df_master: pd.DataFrame, m1: pd.Period, m2: pd.Period, m3: pd.Pe
 
 
 # ==========================================
-# 2. VIEW: CATEGORY DASHBOARD (ELASTIC / COMPLAIN / DF REPEAT / OUT FLM)
+# 2. VIEW: CATEGORY DASHBOARD (FIT-ONE-SCREEN)
 # ==========================================
 def render_category_dashboard(
     kat_name: str,
@@ -165,7 +162,6 @@ def render_category_dashboard(
     total_fleet = int(pop_info["total"])
     branch_asset_map = pop_info["by_branch"]
 
-    # Strict category filter
     df_kat = df_master[df_master["KATEGORI_KEY"] == exact_key]
 
     # True Lazy Load
@@ -229,7 +225,7 @@ def render_category_dashboard(
         )
         st.markdown(left_tables_html, unsafe_allow_html=True)
 
-        # Daily Follow-up (100% English Auto-Translation + Centered Merged % Columns)
+        # Daily Follow-up
         if not df_followup.empty and len(df_followup) > 1:
             data_fu = df_followup.iloc[1:].reset_index(drop=True)
             n_fu = len(data_fu)
@@ -289,7 +285,7 @@ def render_category_dashboard(
                     unsafe_allow_html=True,
                 )
 
-        # Action Plan Box (Clean empty box when no input exists)
+        # Action Plan Box
         safe_plan = _esc(act_plan) if act_plan.strip() else "&nbsp;"
         st.markdown(
             f"<div class='section-title'><span>Action Plan</span></div>"
@@ -313,7 +309,7 @@ def render_category_dashboard(
 
         with st.expander(f"✏️ Update Action Plan & Summary ({m3_str} — {kat_name})"):
             with st.form(key=f"form_{kat_name}"):
-                new_act = st.text_area("Next Month Action Plan:", value=act_plan, height=90)
+                new_act = st.text_area("Next Month Action Plan:", value=act_plan, height=85)
                 ca, cb = st.columns(2)
                 new_q1 = ca.number_input(ACTION_LABELS[0], value=q1, min_value=0, step=1)
                 new_q2 = cb.number_input(ACTION_LABELS[1], value=q2, min_value=0, step=1)
@@ -328,7 +324,7 @@ def render_category_dashboard(
                     else:
                         st.error(msg)
 
-        # --- TOP 5 BRANCHES (CLEAN SYMMETRICAL TABLE + OPTION B EXECUTIVE MODAL) ---
+        # --- TOP 5 BRANCHES (FIT-ONE-SCREEN CHART + TABLE + MODAL BUTTONS) ---
         df_branches = build_branch_summary(df_kat, m1, m2, m3, branch_asset_map, calc_method)
         if not df_branches.empty:
             df_top5 = df_branches.head(5)
@@ -343,30 +339,29 @@ def render_category_dashboard(
                 x=df_top5["CABANG"], y=df_top5["M2"],
                 mode="lines+markers+text", name=m2.strftime("%B"),
                 text=df_top5["M2"], textposition="top center",
-                textfont=dict(color=COLORS["blue"], size=12, family="Arial Black"),
-                line=dict(color=COLORS["blue"], width=3),
-                marker=dict(size=7), cliponaxis=False,
+                textfont=dict(color=COLORS["blue"], size=11, family="Arial Black"),
+                line=dict(color=COLORS["blue"], width=2.8),
+                marker=dict(size=6), cliponaxis=False,
             ))
             fig.add_trace(go.Scatter(
                 x=df_top5["CABANG"], y=df_top5["M3"],
                 mode="lines+markers+text", name=m3.strftime("%B"),
                 text=df_top5["M3"], textposition="top center",
-                textfont=dict(color=COLORS["red"], size=12, family="Arial Black"),
-                line=dict(color=COLORS["red"], width=3),
-                marker=dict(size=7), cliponaxis=False,
+                textfont=dict(color=COLORS["red"], size=11, family="Arial Black"),
+                line=dict(color=COLORS["red"], width=2.8),
+                marker=dict(size=6), cliponaxis=False,
             ))
             fig.update_layout(
-                height=225,
-                margin=dict(l=10, r=10, t=28, b=10),
+                height=175,
+                margin=dict(l=8, r=8, t=22, b=6),
                 plot_bgcolor="white",
                 paper_bgcolor="white",
-                legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="center", x=0.5),
-                xaxis=dict(showgrid=True, gridcolor="#EDF2F7", tickfont=dict(size=11)),
-                yaxis=dict(showgrid=True, gridcolor="#EDF2F7", tickfont=dict(size=11), range=[0, y_max * 1.25]),
+                legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="center", x=0.5, font=dict(size=11)),
+                xaxis=dict(showgrid=True, gridcolor="#EDF2F7", tickfont=dict(size=10.5)),
+                yaxis=dict(showgrid=True, gridcolor="#EDF2F7", tickfont=dict(size=10.5), range=[0, y_max * 1.28]),
             )
-            st.plotly_chart(fig, use_container_width=True)
+            st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
 
-            # Clean Top 5 Table (No cramped nested dropdowns)
             rows_top5_list = []
             for row in df_top5.itertuples(index=False):
                 rows_top5_list.append(
@@ -395,9 +390,9 @@ def render_category_dashboard(
             )
             st.markdown(table_top5_html, unsafe_allow_html=True)
 
-            # Option B: Quick-Inspect Modal Triggers per Branch
+            # Option B: Compact Quick-Inspect Modal Triggers (Fully Visible in Fullscreen)
             st.markdown(
-                "<div class='inspect-hint'>🔍 Inspect Branch Top TIDs & SLM History (Pop-up Detail):</div>",
+                "<div class='inspect-hint'>🔍 Inspect Branch Top TIDs & SLM History:</div>",
                 unsafe_allow_html=True,
             )
             btn_cols = st.columns(len(df_top5), gap="small")
