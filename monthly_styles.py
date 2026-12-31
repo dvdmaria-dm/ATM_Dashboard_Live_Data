@@ -1,6 +1,6 @@
 # ==============================================================================
 # monthly_styles.py
-# Styling Korporat BRI Modern, Bersih, Responsif, & Tanpa CSS Hack
+# Styling Korporat BRI Modern, Bersih, Responsif, & Tabel Compact Logistic
 # ==============================================================================
 
 import streamlit as st
@@ -11,7 +11,7 @@ def inject_custom_css():
     <style>
     /* --- BASE LAYOUT --- */
     .block-container {
-        padding-top: 0.6rem !important;
+        padding-top: 0.4rem !important;
         padding-bottom: 1.5rem !important;
         padding-left: 2.2rem !important;
         padding-right: 2.2rem !important;
@@ -25,69 +25,14 @@ def inject_custom_css():
     }
     h1, h2, h3 { color: #002B5C !important; font-weight: 700; }
 
-    /* --- CORPORATE HEADER BAR --- */
-    .corp-header {
-        background: linear-gradient(90deg, #00234B 0%, #003D7A 65%, #00529B 100%);
-        color: #FFFFFF;
-        padding: 10px 20px;
-        border-radius: 8px;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        margin-bottom: 12px;
-        box-shadow: 0 4px 12px rgba(0, 43, 92, 0.16);
-        border-bottom: 3px solid #F37021;
-    }
-    .corp-brand {
-        display: flex;
-        align-items: center;
-        gap: 14px;
-    }
-    .corp-brand img {
-        height: 28px;
-        filter: brightness(0) invert(1);
-    }
-    .corp-title {
-        font-size: 17px;
-        font-weight: 800;
-        letter-spacing: 0.6px;
-        color: #FFFFFF;
-        line-height: 1.1;
-    }
-    .corp-sub {
-        font-size: 11px;
-        color: #CBD5E1;
-        font-weight: 500;
-        letter-spacing: 0.4px;
-    }
-    .corp-status {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-        font-size: 12px;
-        color: #E2E8F0;
-        background: rgba(255, 255, 255, 0.10);
-        padding: 6px 14px;
-        border-radius: 20px;
-        border: 1px solid rgba(255, 255, 255, 0.18);
-        white-space: nowrap;
-    }
-    .sync-dot {
-        display: inline-block;
-        width: 8px;
-        height: 8px;
-        background-color: #10B981;
-        border-radius: 50%;
-        box-shadow: 0 0 8px #10B981;
-        animation: pulseDot 1.6s infinite alternate;
-    }
-    @keyframes pulseDot {
-        0% { opacity: 1; transform: scale(1); }
-        100% { opacity: 0.45; transform: scale(0.85); }
+    /* Rapatkan iframe header agar tidak ada spasi kosong berlebih */
+    iframe[title="streamlit_components_v1.html"],
+    div[data-testid="stHtml"] {
+        margin-bottom: -6px !important;
     }
 
     /* --- HORIZONTAL TRUE LAZY-LOAD NAVIGATION (Styled st.radio) --- */
-    div[role="radiogroup"] {
+    div[data-testid="stRadio"] [role="radiogroup"] {
         display: flex;
         flex-wrap: wrap;
         gap: 6px;
@@ -96,7 +41,7 @@ def inject_custom_css():
         border-radius: 8px;
         border: 1px solid #D8E1EC;
     }
-    div[role="radiogroup"] > label {
+    div[data-testid="stRadio"] [role="radiogroup"] label {
         background-color: transparent !important;
         padding: 6px 16px !important;
         border-radius: 6px !important;
@@ -105,25 +50,25 @@ def inject_custom_css():
         transition: all 0.2s ease !important;
         border: 1px solid transparent !important;
     }
-    div[role="radiogroup"] > label:hover {
+    div[data-testid="stRadio"] [role="radiogroup"] label:hover {
         background-color: #DCE6F2 !important;
     }
-    div[role="radiogroup"] > label p {
+    div[data-testid="stRadio"] [role="radiogroup"] label p {
         color: #002B5C !important;
         font-weight: 700 !important;
         font-size: 13px !important;
         margin: 0 !important;
     }
     /* Sembunyikan lingkaran radio default */
-    div[role="radiogroup"] > label > div:first-child {
+    div[data-testid="stRadio"] [role="radiogroup"] label > div:first-child {
         display: none !important;
     }
     /* State Aktif */
-    div[role="radiogroup"] > label:has(input:checked) {
+    div[data-testid="stRadio"] [role="radiogroup"] label:has(input:checked) {
         background-color: #002B5C !important;
         box-shadow: 0 2px 6px rgba(0, 43, 92, 0.25) !important;
     }
-    div[role="radiogroup"] > label:has(input:checked) p {
+    div[data-testid="stRadio"] [role="radiogroup"] label:has(input:checked) p {
         color: #FFFFFF !important;
     }
 
@@ -143,6 +88,11 @@ def inject_custom_css():
     }
 
     /* --- CORPORATE TABLES --- */
+    .table-scroll-wrap {
+        width: 100%;
+        overflow-x: auto;
+        margin-bottom: 14px;
+    }
     .bri-table {
         width: 100%;
         border-collapse: collapse;
@@ -157,6 +107,7 @@ def inject_custom_css():
         background-color: #002B5C;
         color: #FFFFFF;
         text-align: center;
+        vertical-align: middle;
         padding: 8px 8px;
         font-weight: 700;
         font-size: 11.5px;
@@ -165,6 +116,7 @@ def inject_custom_css():
     }
     .bri-table td {
         text-align: center;
+        vertical-align: middle;
         padding: 7px 8px;
         border: 1px solid #E2E8F0;
         color: #1E293B;
@@ -176,6 +128,21 @@ def inject_custom_css():
     .bri-table .row-highlight td {
         background-color: #EDF2F7 !important;
         font-weight: 700;
+    }
+
+    /* --- COMPACT TABLE (KHUSUS LOGISTIC: CASSETTE, THERMAL, PM) --- */
+    .bri-table-compact {
+        width: auto !important;
+        min-width: 560px;
+        max-width: 860px;
+    }
+    .bri-table-compact th {
+        padding: 8px 18px !important;
+        white-space: nowrap;
+    }
+    .bri-table-compact td {
+        padding: 7px 18px !important;
+        white-space: nowrap;
     }
 
     /* --- DRILL-DOWN TID CARDS --- */
