@@ -1,12 +1,14 @@
 # ==============================================================================
-# app_monthly.py
+# monthly.py
 # Entry Point Utama — BRI Monthly ATM Performance Review (V2 Modular)
-# Jalankan: streamlit run app_monthly.py
+# Header dilengkapi Live Ticking Clock WIB (detik bergerak real-time) + Last Sync asli
 # ==============================================================================
 
+import html
 import os
 from PIL import Image
 import streamlit as st
+import streamlit.components.v1 as components
 
 from monthly_config import BRI_LOGO_URL, LOCAL_LOGO_PATH, NAV_PAGES
 from monthly_data import load_asset_population, load_sync_status, load_v2_master
@@ -29,28 +31,155 @@ st.set_page_config(
 # 2. INJECT CORPORATE CSS
 inject_custom_css()
 
-# 3. LOAD CORE V2 DATA (Hanya 3 tarikan ringan & ter-cache)
+# 3. LOAD CORE V2 DATA
 df_master = load_v2_master()
 sync_info = load_sync_status()
 total_fleet, branch_asset_map = load_asset_population()
 
-# 4. RENDER CORPORATE HEADER + LIVE SYNC STATUS (Pengganti Radar)
+# 4. RENDER CORPORATE HEADER + LIVE TICKING CLOCK WIB & REAL LAST SYNC
 dot_color = "#10B981" if sync_info["all_ok"] else "#F59E0B"
-st.markdown(f"""
-<div class="corp-header">
+sync_summary = html.escape(str(sync_info["summary"]))
+last_sync_txt = html.escape(str(sync_info["last_sync"]))
+
+header_component_html = f"""
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * {{ box-sizing: border-box; margin: 0; padding: 0; }}
+  body {{
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    background: transparent;
+    overflow: hidden;
+  }}
+  .corp-header {{
+    background: linear-gradient(90deg, #00234B 0%, #003D7A 65%, #00529B 100%);
+    color: #FFFFFF;
+    padding: 10px 20px;
+    border-radius: 8px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    box-shadow: 0 4px 12px rgba(0, 43, 92, 0.16);
+    border-bottom: 3px solid #F37021;
+    min-height: 60px;
+  }}
+  .corp-brand {{
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }}
+  .corp-brand img {{
+    height: 28px;
+    filter: brightness(0) invert(1);
+  }}
+  .corp-title {{
+    font-size: 17px;
+    font-weight: 800;
+    letter-spacing: 0.6px;
+    color: #FFFFFF;
+    line-height: 1.15;
+  }}
+  .corp-sub {{
+    font-size: 11px;
+    color: #CBD5E1;
+    font-weight: 500;
+    letter-spacing: 0.4px;
+  }}
+  .corp-right {{
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }}
+  .status-pill {{
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: #E2E8F0;
+    background: rgba(255, 255, 255, 0.10);
+    padding: 6px 14px;
+    border-radius: 20px;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    white-space: nowrap;
+  }}
+  .clock-pill {{
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 700;
+    color: #FBBF24;
+    background: rgba(0, 20, 48, 0.45);
+    padding: 6px 14px;
+    border-radius: 20px;
+    border: 1px solid rgba(251, 191, 36, 0.35);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }}
+  .sync-dot {{
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    background-color: {dot_color};
+    border-radius: 50%;
+    box-shadow: 0 0 8px {dot_color};
+    animation: pulseDot 1.5s infinite alternate;
+  }}
+  @keyframes pulseDot {{
+    0% {{ opacity: 1; transform: scale(1); }}
+    100% {{ opacity: 0.45; transform: scale(0.85); }}
+  }}
+</style>
+</head>
+<body>
+  <div class="corp-header">
     <div class="corp-brand">
-        <img src="{BRI_LOGO_URL}" alt="BRI">
-        <div>
-            <div class="corp-title">MONTHLY ATM PERFORMANCE REVIEW</div>
-            <div class="corp-sub">PT KELOLA JASA ARTHA — BANK BRI COMMAND CENTER</div>
-        </div>
+      <img src="{BRI_LOGO_URL}" alt="BRI">
+      <div>
+        <div class="corp-title">MONTHLY ATM PERFORMANCE REVIEW</div>
+        <div class="corp-sub">PT KELOLA JASA ARTHA — BANK BRI COMMAND CENTER</div>
+      </div>
     </div>
-    <div class="corp-status">
-        <span class="sync-dot" style="background-color:{dot_color}; box-shadow:0 0 8px {dot_color};"></span>
-        <span><b>{sync_info['summary']}</b> &nbsp;|&nbsp; Last Sync: {sync_info['last_sync']}</span>
+    <div class="corp-right">
+      <div class="status-pill">
+        <span class="sync-dot"></span>
+        <span><b>{sync_summary}</b> &nbsp;|&nbsp; Last Sync: {last_sync_txt}</span>
+      </div>
+      <div class="clock-pill">
+        <span id="live-wib-clock">-- --- ---- --:--:-- WIB</span>
+      </div>
     </div>
-</div>
-""", unsafe_allow_html=True)
+  </div>
+  <script>
+    function updateWibClock() {{
+      const now = new Date();
+      const dateStr = now.toLocaleDateString('en-GB', {{
+        timeZone: 'Asia/Jakarta',
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric'
+      }});
+      const timeStr = now.toLocaleTimeString('en-GB', {{
+        timeZone: 'Asia/Jakarta',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: false
+      }});
+      const el = document.getElementById('live-wib-clock');
+      if (el) el.textContent = dateStr + ' ' + timeStr + ' WIB';
+    }}
+    updateWibClock();
+    setInterval(updateWibClock, 1000);
+  </script>
+</body>
+</html>
+"""
+components.html(header_component_html, height=68)
 
 if df_master.empty:
     st.error("Data AIMS_Master_V2 kosong atau gagal ditarik. Pastikan akses spreadsheet V2 DB aktif.")
