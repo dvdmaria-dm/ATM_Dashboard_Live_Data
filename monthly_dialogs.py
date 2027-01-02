@@ -1,6 +1,7 @@
 # ==============================================================================
 # monthly_dialogs.py
 # Executive Pop-up Modal (@st.dialog) for Branch Deep-Dive TID & SLM Inspection
+# Fully Synchronized with Non-Destructive TID & Branch Adjustments
 # ==============================================================================
 
 import html
@@ -8,6 +9,7 @@ import pandas as pd
 import streamlit as st
 
 from monthly_config import COLORS
+from monthly_data import compute_affected_units, compute_metric_value
 
 
 def _esc(val) -> str:
@@ -27,7 +29,6 @@ def show_branch_detail_modal(
     calc_method: str,
     slm_visit_map: dict,
 ):
-    # Header Banner
     header_html = (
         f"<div class='modal-header-bar'>"
         f"<div>"
@@ -42,25 +43,13 @@ def show_branch_detail_modal(
         st.info(f"No {kat_name} incidents recorded for {branch_name} in {m3_str}.")
         return
 
-    # Branch KPI Calculations
-    if calc_method == "complain":
-        br_freq = int(df_branch_m3["JUMLAH_COMPLAIN"].sum())
-        top_tids = (
-            df_branch_m3.groupby("TID")["JUMLAH_COMPLAIN"]
-            .sum()
-            .sort_values(ascending=False)
-            .head(10)
-        )
-    else:
-        br_freq = int(len(df_branch_m3))
-        top_tids = df_branch_m3["TID"].value_counts().head(10)
-
-    br_tid = int(df_branch_m3["TID"].nunique())
+    # Branch KPI Calculations (Matches Top 5 Table 100%)
+    br_freq = compute_metric_value(df_branch_m3, calc_method)
+    br_tid = compute_affected_units(df_branch_m3, calc_method)
     pct_freq = (br_freq / tot_freq_global * 100.0) if tot_freq_global > 0 else 0.0
     pct_tid = (br_tid / tot_tid_global * 100.0) if tot_tid_global > 0 else 0.0
     mom_text = f"{abs(branch_row.MoM):.1f}% {branch_row.Arrow}"
 
-    # 5-Metric Executive Strip
     kpi_strip_html = (
         f"<div class='modal-kpi-grid'>"
         f"<div class='modal-kpi-card'><div class='modal-kpi-lbl'>Branch Fleet</div><div class='modal-kpi-val'>{branch_row.TOTAL_ATM}</div></div>"
@@ -72,21 +61,45 @@ def show_branch_detail_modal(
     )
     st.markdown(kpi_strip_html, unsafe_allow_html=True)
 
-    # Top 10 TIDs Table (Full Width, Untruncated Locations, Multi-Visit SLM)
+    # Filter real TIDs only for Top 10 TID breakdown (excludes branch-level overlay rows)
+    if "_IS_REAL_TID" in df_branch_m3.columns:
+        df_real = df_branch_m3[df_branch_m3["_IS_REAL_TID"] & (df_branch_m3["TID"] != "")]
+    else:
+        df_real = df_branch_m3[df_branch_m3["TID"] != ""]
+
+    if df_real.empty:
+        st.info("No individual TID breakdown available for this branch in this period.")
+        return
+
+    if "_VAL" in df_real.columns:
+        tid_totals = df_real.groupby("TID")["_VAL"].sum()
+    elif calc_method == "complain":
+        tid_totals = df_real.groupby("TID")["JUMLAH_COMPLAIN"].sum()
+    else:
+        tid_totals = df_real["TID"].value_counts()
+
+    top_tids = tid_totals[tid_totals > 0].sort_values(ascending=False).head(10)
+
+    if top_tids.empty:
+        st.info("No active problem TIDs remaining for this branch in this period.")
+        return
+
     st.markdown(
-        f"<div class='section-title'>Top Problem Terminal IDs — {_esc(branch_name)} (Top {len(top_tids)})</div>",
+        f"<div class='section-title'><span>Top Problem Terminal IDs — {_esc(branch_name)} (Top {len(top_tids)})</span></div>",
         unsafe_allow_html=True,
     )
 
-    meta_per_tid = df_branch_m3.drop_duplicates(subset=["TID"]).set_index("TID")
-    rows_html = []
+    if "_IS_V2" in df_real.columns:
+        meta_per_tid = df_real.sort_values("_IS_V2", ascending=False).drop_duplicates(subset=["TID"]).set_index("TID")
+    else:
+        meta_per_tid = df_real.drop_duplicates(subset=["TID"]).set_index("TID")
 
+    rows_html = []
     for rank, (tid, freq) in enumerate(top_tids.items(), start=1):
         lok = str(meta_per_tid.at[tid, "LOKASI"]) if tid in meta_per_tid.index else "-"
         merk = str(meta_per_tid.at[tid, "MERK"]) if tid in meta_per_tid.index else "-"
 
-        # Top 2 Problem Details from V2 DB
-        details = df_branch_m3.loc[df_branch_m3["TID"] == tid, "DETAIL_PROBLEM"]
+        details = df_real.loc[df_real["TID"] == tid, "DETAIL_PROBLEM"]
         details = details[(details != "") & (details != "-")]
         if not details.empty:
             top_dets = details.value_counts().head(2)
@@ -94,7 +107,6 @@ def show_branch_detail_modal(
         else:
             det_html = "<span style='color:#94A3B8;'>-</span>"
 
-        # Up to 2 Most Recent SLM Visits (clean badges, no '-' badge)
         visits = slm_visit_map.get(tid, [])[:2]
         if visits:
             slm_parts = []
