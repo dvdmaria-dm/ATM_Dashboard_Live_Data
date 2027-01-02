@@ -4,8 +4,8 @@
 # ==============================================================================
 
 # 1. SPREADSHEET IDs (Multi-Source Architecture)
-V2_SPREADSHEET_ID = "1wHrh1783f4LRf0KxWQlu7ePrUXWwudfv0wyQoJ58li0"      # AIMS_MASTER_V2_DB
-LEGACY_SPREADSHEET_ID = "1pApEIA9BEYEojW4a6Fvwykkf-z-UqeQ8u2pmrqQc340"  # DATA TARIKAN_MASTER_ATM (Inputs, Follow-up, Logistics)
+V2_SPREADSHEET_ID = "1wHrh1783f4LRf0KxWQlu7ePrUXWwudfv0wyQoJ58li0"      # AIMS_MASTER_V2_DB (Read-Only, Never Modified)
+LEGACY_SPREADSHEET_ID = "1pApEIA9BEYEojW4a6Fvwykkf-z-UqeQ8u2pmrqQc340"  # DATA TARIKAN_MASTER_ATM (Inputs, Follow-up, Logistics, Adjustments)
 SLM_SPREADSHEET_ID = "1lJUV1Ghbe5Z2jCY0dJ9YCQ999pzoLO5STmrGhuuTtFY" # ATM INTEGRATED MONITORING SYSTEM (SLM Visit Log)
 
 # 2. WORKSHEET NAMES
@@ -17,6 +17,7 @@ SHEET_SLM_LOG = "SLM Visit Log"
 
 SHEET_LEGACY_INPUT = "Data_Input_Dashboard"
 SHEET_LEGACY_FOLLOWUP = "Summary_Monitoring_Cash"
+SHEET_LEGACY_ADJUSTMENTS = "Manual_Adjustments"
 
 # 3. MAIN NAVIGATION PAGES
 NAV_PAGES = [
@@ -29,7 +30,6 @@ NAV_PAGES = [
 ]
 
 # 4. STRICT CATEGORY RULES & 3-POPULATION WEEKLY MAPPING
-# Exact uppercase match guarantees "DF REPEAT" never leaks into "DF REPEAT GARANSI"
 CATEGORIES = {
     "Elastic": {
         "exact_key": "ELASTIC",
