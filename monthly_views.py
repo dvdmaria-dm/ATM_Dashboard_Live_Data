@@ -1,7 +1,7 @@
 # ==============================================================================
 # monthly_views.py
 # Modular UI Renderers (100% English): Home, Category Dashboard, & Logistics
-# Callback-Driven Sub-Navigation (Zero st.rerun()) + URL State Persistence
+# Callback-Driven Sub-Navigation + Overlay-Aware Metrics
 # ==============================================================================
 
 import html
@@ -20,6 +20,7 @@ from monthly_config import (
 from monthly_data import (
     build_branch_summary,
     calculate_mom,
+    compute_affected_units,
     compute_metric_value,
     compute_tiering,
     get_latest_input,
@@ -117,7 +118,7 @@ def render_home(df_master: pd.DataFrame, m1: pd.Period, m2: pd.Period, m3: pd.Pe
         v3 = compute_metric_value(s3, method)
 
         mom, mom_col, mom_arr = calculate_mom(v3, v2)
-        unit_m3 = int(s3["TID"].nunique()) if not s3.empty else 0
+        unit_m3 = compute_affected_units(s3, method)
         pct_fleet = (unit_m3 / cat_fleet * 100.0) if cat_fleet > 0 else 0.0
 
         trend_records.append({"Category": kat_name, "M1": v1, "M2": v2, "M3": v3})
@@ -239,7 +240,7 @@ def render_category_dashboard(
     mom_tot, col_tot, arr_tot = calculate_mom(tot_m3, tot_m2)
 
     tot_freq_global = m3_all
-    tot_tid_global = int(df_m3["TID"].nunique()) if not df_m3.empty else 0
+    tot_tid_global = compute_affected_units(df_m3, calc_method)
 
     col_left, col_right = st.columns([1, 1.15], gap="medium")
 
@@ -488,10 +489,6 @@ def _render_simple_html_table(
     left_first_col: bool = True,
     mode: str = "compact",
 ):
-    """
-    Renders clean HTML tables using df.to_numpy() (safe even if sheet has duplicate headers).
-    mode: 'compact' (Cassette/Thermal/PM) | 'wide' (Sparepart 23 cols / SDM 17 cols) | 'normal'
-    """
     if df.empty:
         st.warning(f"{title} data is currently empty or unavailable.")
         return
