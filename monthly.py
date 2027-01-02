@@ -1,7 +1,7 @@
 # ==============================================================================
 # monthly.py
 # Main Entry Point — BRI Monthly ATM Performance Review (V2 Modular, 100% EN)
-# Callback-Driven Navigation + URL Query Params Persistence (Anti-Reset to Home)
+# Callback Navigation + Non-Destructive Adjustment Layer + Discreet Ghost Button
 # ==============================================================================
 
 import html
@@ -10,8 +10,18 @@ from PIL import Image
 import streamlit as st
 import streamlit.components.v1 as components
 
+from monthly_adjustments import (
+    apply_manual_adjustments,
+    load_manual_adjustments,
+    show_adjustment_modal,
+)
 from monthly_config import BRI_LOGO_URL, CATEGORIES, LOCAL_LOGO_PATH, NAV_PAGES
-from monthly_data import load_asset_populations, load_sync_status, load_v2_master
+from monthly_data import (
+    load_asset_populations,
+    load_sync_status,
+    load_tid_metadata,
+    load_v2_master,
+)
 from monthly_styles import inject_custom_css
 from monthly_views import (
     render_category_dashboard,
@@ -55,15 +65,18 @@ def _force_refresh_cache():
     st.cache_data.clear()
 
 
-# Restore navigation from URL query params if session_state was reset
 if "main_nav_page" not in st.session_state or st.session_state["main_nav_page"] not in NAV_PAGES:
     qp_page = _get_qp("page", NAV_PAGES[0])
     st.session_state["main_nav_page"] = qp_page if qp_page in NAV_PAGES else NAV_PAGES[0]
 
-# 4. LOAD CORE V2 DATA & 3-POPULATION FLEET ENGINE
-df_master = load_v2_master()
+# 4. LOAD CORE V2 DATA + APPLY NON-DESTRUCTIVE MANUAL ADJUSTMENTS
+df_raw_master = load_v2_master()
 sync_info = load_sync_status()
 asset_pops = load_asset_populations()
+tid_meta_map = load_tid_metadata()
+df_adjustments = load_manual_adjustments()
+
+df_master = apply_manual_adjustments(df_raw_master, df_adjustments, tid_meta_map)
 
 # 5. RENDER CORPORATE HEADER + REAL LAST SYNC & LIVE TICKING WIB CLOCK
 dot_color = "#10B981" if sync_info["all_ok"] else "#F59E0B"
@@ -218,9 +231,13 @@ if df_master.empty:
 available_periods = sorted(df_master["Periode"].unique())
 period_labels = [p.strftime("%B %Y") for p in available_periods]
 
-# 7. FLAT CONTROL BAR (CALLBACK-DRIVEN TAB BUTTONS + PERIOD SELECTBOX + REFRESH)
+# 7. FLAT CONTROL BAR (6 TABS + SPACER + PERIOD + REFRESH + DISCREET GHOST TRIGGER)
 active_page = st.session_state["main_nav_page"]
-bar_cols = st.columns([0.75, 0.80, 0.95, 1.00, 0.90, 0.85, 1.25, 1.35, 0.38], vertical_alignment="center", gap="small")
+bar_cols = st.columns(
+    [0.75, 0.80, 0.95, 1.00, 0.90, 0.85, 1.03, 1.35, 0.38, 0.22],
+    vertical_alignment="center",
+    gap="small",
+)
 
 for idx, page in enumerate(NAV_PAGES):
     with bar_cols[idx]:
@@ -258,6 +275,24 @@ m3 = available_periods[sel_idx]
 m2 = available_periods[sel_idx - 1] if sel_idx >= 1 else m3
 m1 = available_periods[sel_idx - 2] if sel_idx >= 2 else m2
 m3_str = m3.strftime("%B %Y")
+
+# Discreet Ghost Button (Invisible until hovered — located right next to Refresh 🔄)
+with bar_cols[9]:
+    st.markdown("<div class='ghost-anchor'></div>", unsafe_allow_html=True)
+    if st.button("⚙", key="ghost_adj_trigger", type="secondary", use_container_width=True):
+        all_branches = sorted(
+            set(asset_pops.get("out_flm", {}).get("by_branch", {}).keys())
+            | set(asset_pops.get("elastic_complain", {}).get("by_branch", {}).keys())
+        )
+        show_adjustment_modal(
+            df_effective=df_master,
+            df_adj=df_adjustments,
+            available_periods=available_periods,
+            default_period=m3,
+            default_category=active_page if active_page in CATEGORIES else "DF Repeat",
+            tid_meta_map=tid_meta_map,
+            all_branches=all_branches,
+        )
 
 # 8. TRUE LAZY-LOAD ROUTING
 if active_page == "Home":
