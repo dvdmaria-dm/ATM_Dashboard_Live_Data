@@ -2,9 +2,9 @@
 # monthly_views.py
 # Modular UI Renderers (100% English, Presentation-Sterile):
 #   - Auto Executive Highlight Strip
-#   - Machine Brand Composition Bar (Volume % + Incidents/ATM Ratio + Tooltip)
+#   - Machine Brand Composition Bar (Volume % + Incidents/ATM Ratio)
+#   - Top 5 Branches Table with Highlighted RATE/ATM Column
 #   - Symmetrical Triggers: 🔍 >3x Watchlist (Left) & 🔍 Inspect Branch (Right)
-#   - Clean Bottom Margin — Zero Overlap with Manage App on Any Screen Size
 # ==============================================================================
 
 import html
@@ -455,6 +455,7 @@ def render_category_dashboard(
                     tot_freq_global=tot_freq_global,
                     calc_method=calc_method,
                     slm_visit_map=slm_visit_map,
+                    m3=m3,
                 )
 
         tiering_html = (
@@ -595,6 +596,7 @@ def render_category_dashboard(
                         tot_tid_global=tot_tid_global,
                         calc_method=calc_method,
                         slm_visit_map=slm_visit_map,
+                        m3=m3,
                     )
 
             fig = go.Figure()
@@ -625,8 +627,21 @@ def render_category_dashboard(
             )
             st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
 
+            # Compute Rate/ATM per branch and identify highest intensity branch among Top 5
+            top5_rates = [
+                (r.M3 / r.TOTAL_ATM) if r.TOTAL_ATM > 0 else 0.0
+                for r in df_top5.itertuples(index=False)
+            ]
+            max_top5_rate = max(top5_rates) if top5_rates else 0.0
+
             rows_top5_list = []
-            for row in df_top5.itertuples(index=False):
+            for row, r_val in zip(df_top5.itertuples(index=False), top5_rates):
+                if row.TOTAL_ATM > 0:
+                    r_cls = "rate-high" if (max_top5_rate > 0 and r_val == max_top5_rate) else "rate-normal"
+                    rate_cell = f"<span class='{r_cls}'>{r_val:.2f}</span>"
+                else:
+                    rate_cell = "-"
+
                 rows_top5_list.append(
                     f"<tr>"
                     f"<td>{row.TOTAL_ATM}</td>"
@@ -634,6 +649,7 @@ def render_category_dashboard(
                     f"<td>{row.M1}</td>"
                     f"<td>{row.M2}</td>"
                     f"<td><b>{row.M3}</b></td>"
+                    f"<td>{rate_cell}</td>"
                     f"<td style='color:{row.Color}; font-weight:700;'>{abs(row.MoM):.1f}% {row.Arrow}</td>"
                     f"</tr>"
                 )
@@ -641,11 +657,12 @@ def render_category_dashboard(
             table_top5_html = (
                 f"<table class='bri-table'>"
                 f"<tr>"
-                f"<th style='width:12%;'>FLEET</th>"
-                f"<th style='width:34%;'>BRANCH</th>"
-                f"<th style='width:12%;'>{m1.strftime('%b')}</th>"
-                f"<th style='width:12%;'>{m2.strftime('%b')}</th>"
-                f"<th style='width:12%;'>{m3.strftime('%b')}</th>"
+                f"<th style='width:9%;'>FLEET</th>"
+                f"<th style='width:29%;'>BRANCH</th>"
+                f"<th style='width:10%;'>{m1.strftime('%b')}</th>"
+                f"<th style='width:10%;'>{m2.strftime('%b')}</th>"
+                f"<th style='width:10%;'>{m3.strftime('%b')}</th>"
+                f"<th style='width:14%;'>RATE/ATM</th>"
                 f"<th style='width:18%;'>Δ MoM</th>"
                 f"</tr>"
                 f"{''.join(rows_top5_list)}"
