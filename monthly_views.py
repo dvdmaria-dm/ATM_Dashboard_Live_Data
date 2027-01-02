@@ -2,7 +2,7 @@
 # monthly_views.py
 # Modular UI Renderers (100% English, Presentation-Sterile):
 #   - Auto Executive Highlight Strip
-#   - Machine Brand Composition Bar (WINCOR / HYOSUNG / Others)
+#   - Machine Brand Composition Bar (Volume % + Incidents/ATM Ratio + Tooltip)
 #   - National >3x Chronic Watchlist Trigger
 #   - Zero Input Forms Exposed on Audience Screen
 # ==============================================================================
@@ -165,8 +165,12 @@ def _build_executive_highlight_html(
     )
 
 
-def _build_brand_bar_html(df_m3: pd.DataFrame) -> str:
-    """Compact horizontal segmented bar showing machine brand share (WINCOR / HYOSUNG / Others)."""
+def _build_brand_bar_html(df_m3: pd.DataFrame, brand_asset_map: dict | None = None) -> str:
+    """
+    Compact horizontal segmented bar showing machine brand share (Volume %)
+    alongside apple-to-apple incident rate per ATM (x.xx/ATM).
+    Highlights the brand with the highest incident rate per ATM.
+    """
     if df_m3.empty:
         return ""
 
@@ -191,6 +195,14 @@ def _build_brand_bar_html(df_m3: pd.DataFrame) -> str:
     if total <= 0:
         return ""
 
+    brand_asset_map = brand_asset_map or {}
+    ratios = {}
+    for merk, cnt in vc.items():
+        fleet_cnt = int(brand_asset_map.get(merk, 0))
+        if fleet_cnt > 0:
+            ratios[merk] = cnt / fleet_cnt
+    max_ratio = max(ratios.values()) if len(ratios) >= 2 else None
+
     brand_palette = {
         "WINCOR": "#00529B",
         "HYOSUNG": "#F37021",
@@ -209,12 +221,25 @@ def _build_brand_bar_html(df_m3: pd.DataFrame) -> str:
         if not color:
             color = fallback_colors[fb_idx % len(fallback_colors)]
             fb_idx += 1
+
+        if merk in ratios:
+            fleet_cnt = int(brand_asset_map.get(merk, 0))
+            ratio_val = ratios[merk]
+            r_cls = "brand-ratio-high" if (max_ratio is not None and ratio_val == max_ratio and ratio_val > 0) else "brand-ratio"
+            detail_html = f"({int(cnt):,} &middot; <span class='{r_cls}'>{ratio_val:.2f}/ATM</span>)"
+            tooltip = f"{merk}: {int(cnt):,} incidents across {fleet_cnt} ATMs ({ratio_val:.2f} incidents/ATM)"
+        else:
+            detail_html = f"({int(cnt):,})"
+            tooltip = f"{merk}: {int(cnt):,} incidents"
+
         legend_items.append(
-            f"<span><span class='brand-dot' style='background-color:{color};'></span>"
-            f"{_esc(merk)} <b>{pct:.1f}%</b> ({int(cnt):,})</span>"
+            f"<span class='brand-item' title='{_esc(tooltip)}'>"
+            f"<span class='brand-dot' style='background-color:{color};'></span>"
+            f"{_esc(merk)} <b>{pct:.1f}%</b> {detail_html}"
+            f"</span>"
         )
         segments.append(
-            f"<div class='brand-seg' style='width:{pct:.2f}%; background-color:{color};'></div>"
+            f"<div class='brand-seg' style='width:{pct:.2f}%; background-color:{color};' title='{_esc(tooltip)}'></div>"
         )
 
     return (
@@ -242,7 +267,7 @@ def render_home(df_master: pd.DataFrame, m1: pd.Period, m2: pd.Period, m3: pd.Pe
     for col, (kat_name, cfg) in zip(cols, CATEGORIES.items()):
         key = cfg["exact_key"]
         method = cfg["calc_method"]
-        pop_info = asset_pops.get(cfg["pop_key"], {"total": 0, "by_branch": {}})
+        pop_info = asset_pops.get(cfg["pop_key"], {"total": 0, "by_branch": {}, "by_brand": {}})
         cat_fleet = int(pop_info["total"])
 
         s1 = df_m1[df_m1["KATEGORI_KEY"] == key]
@@ -344,9 +369,10 @@ def render_category_dashboard(
     exact_key = cfg["exact_key"]
     calc_method = cfg["calc_method"]
     pop_label = cfg["pop_label"]
-    pop_info = asset_pops.get(cfg["pop_key"], {"total": 0, "by_branch": {}})
+    pop_info = asset_pops.get(cfg["pop_key"], {"total": 0, "by_branch": {}, "by_brand": {}})
     total_fleet = int(pop_info["total"])
-    branch_asset_map = pop_info["by_branch"]
+    branch_asset_map = pop_info.get("by_branch", {})
+    brand_asset_map = pop_info.get("by_brand", {})
 
     df_kat = df_master[df_master["KATEGORI_KEY"] == exact_key]
 
@@ -378,10 +404,9 @@ def render_category_dashboard(
     tot_freq_global = m3_all
     tot_tid_global = compute_affected_units(df_m3, calc_method)
 
-    # Precompute branch summary so Highlight Strip & Right Column share identical metrics
     df_branches = build_branch_summary(df_kat, m1, m2, m3, branch_asset_map, calc_method)
 
-    # --- UPGRADE 2: AUTO EXECUTIVE HIGHLIGHT STRIP ---
+    # --- AUTO EXECUTIVE HIGHLIGHT STRIP ---
     st.markdown(
         _build_executive_highlight_html(
             kat_name, m2, m3, m2_all, m3_all, mom_all, col_all, t3_m3, df_branches
@@ -407,12 +432,12 @@ def render_category_dashboard(
         )
         st.markdown(overview_html, unsafe_allow_html=True)
 
-        # --- UPGRADE 3: MACHINE BRAND COMPOSITION BAR ---
-        brand_bar_html = _build_brand_bar_html(df_m3)
+        # --- MACHINE BRAND COMPOSITION BAR (VOLUME % + INCIDENTS/ATM RATIO) ---
+        brand_bar_html = _build_brand_bar_html(df_m3, brand_asset_map)
         if brand_bar_html:
             st.markdown(brand_bar_html, unsafe_allow_html=True)
 
-        # --- UPGRADE 1: UNIT TIERING + NATIONAL >3x CHRONIC WATCHLIST BUTTON ---
+        # --- UNIT TIERING + NATIONAL >3x CHRONIC WATCHLIST BUTTON ---
         th_c1, th_c2 = st.columns([2.5, 1.5], vertical_alignment="center", gap="small")
         with th_c1:
             st.markdown(
@@ -515,7 +540,7 @@ def render_category_dashboard(
                     unsafe_allow_html=True,
                 )
 
-        # Action Plan Box (Edited privately via Backstage Control Center ⚙)
+        # Action Plan Box
         safe_plan = _esc(act_plan) if act_plan.strip() else "&nbsp;"
         st.markdown(
             f"<div class='section-title'><span>Action Plan</span></div>"
@@ -523,7 +548,7 @@ def render_category_dashboard(
             unsafe_allow_html=True,
         )
 
-    # ------------------ RIGHT COLUMN (STERILE — NO EDIT EXPANDER) ------------------
+    # ------------------ RIGHT COLUMN ------------------
     with col_right:
         summary_tl_html = (
             f"<div class='section-title'><span>{_esc(kat_name)} Follow-up Summary</span></div>"
@@ -574,7 +599,7 @@ def render_category_dashboard(
                 marker=dict(size=6.5), cliponaxis=False,
             ))
             fig.update_layout(
-                height=225,
+                height=220,
                 margin=dict(l=10, r=10, t=26, b=10),
                 plot_bgcolor="white",
                 paper_bgcolor="white",
