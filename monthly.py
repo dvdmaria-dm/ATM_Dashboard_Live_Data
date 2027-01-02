@@ -1,7 +1,7 @@
 # ==============================================================================
 # monthly.py
 # Main Entry Point — BRI Monthly ATM Performance Review (V2 Modular, 100% EN)
-# Callback Navigation + Non-Destructive Adjustment Layer + Discreet Ghost Button
+# Callback Navigation + Ghost Button Left of Period Dropdown + Flush-Right Refresh
 # ==============================================================================
 
 import html
@@ -231,10 +231,10 @@ if df_master.empty:
 available_periods = sorted(df_master["Periode"].unique())
 period_labels = [p.strftime("%B %Y") for p in available_periods]
 
-# 7. FLAT CONTROL BAR (6 TABS + SPACER + PERIOD + REFRESH + DISCREET GHOST TRIGGER)
+# 7. FLAT CONTROL BAR (6 TABS + SPACER + GHOST TRIGGER + PERIOD DROPDOWN + FLUSH-RIGHT REFRESH)
 active_page = st.session_state["main_nav_page"]
 bar_cols = st.columns(
-    [0.75, 0.80, 0.95, 1.00, 0.90, 0.85, 1.03, 1.35, 0.38, 0.22],
+    [0.75, 0.80, 0.95, 1.00, 0.90, 0.85, 0.98, 0.27, 1.35, 0.38],
     vertical_alignment="center",
     gap="small",
 )
@@ -251,7 +251,7 @@ for idx, page in enumerate(NAV_PAGES):
             args=(page,),
         )
 
-with bar_cols[7]:
+with bar_cols[8]:
     selected_label = st.selectbox(
         "Select Period",
         period_labels,
@@ -260,7 +260,7 @@ with bar_cols[7]:
         key="main_period_select",
     )
 
-with bar_cols[8]:
+with bar_cols[9]:
     st.button(
         "🔄",
         key="force_refresh_btn",
@@ -276,9 +276,8 @@ m2 = available_periods[sel_idx - 1] if sel_idx >= 1 else m3
 m1 = available_periods[sel_idx - 2] if sel_idx >= 2 else m2
 m3_str = m3.strftime("%B %Y")
 
-# Discreet Ghost Button (Invisible until hovered — located right next to Refresh 🔄)
-with bar_cols[9]:
-    st.markdown("<div class='ghost-anchor'></div>", unsafe_allow_html=True)
+# Discreet Ghost Button (Located cleanly to the LEFT of the Month Dropdown)
+with bar_cols[7]:
     if st.button("⚙", key="ghost_adj_trigger", type="secondary", use_container_width=True):
         all_branches = sorted(
             set(asset_pops.get("out_flm", {}).get("by_branch", {}).keys())
