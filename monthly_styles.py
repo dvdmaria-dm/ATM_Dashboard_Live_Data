@@ -1,7 +1,7 @@
 # ==============================================================================
 # monthly_styles.py
-# Corporate BRI Styling: SLM Stale/Pending Alert Badges, Branch Rate/ATM Highlight,
-# Symmetrical Pills, & Compact Modal Controls
+# Corporate BRI Styling: Executive Cockpit Home, SLM Risk Badges,
+# Branch Rate/ATM Highlight, Symmetrical Pills, & Discreet Ghost Button
 # ==============================================================================
 
 import streamlit as st
@@ -32,6 +32,14 @@ def inject_custom_css():
     iframe[title="streamlit_components_v1.html"],
     div[data-testid="stHtml"] {
         margin-bottom: -4px !important;
+    }
+
+    /* --- COCKPIT WHITE CARD CONTAINERS (st.container(border=True)) --- */
+    div[data-testid="stVerticalBlockBorderWrapper"] {
+        background-color: #FFFFFF !important;
+        border: 1px solid #DCE3EC !important;
+        border-radius: 8px !important;
+        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05) !important;
     }
 
     /* --- CORPORATE BUTTONS (ACTIVE TAB = PRIMARY | INACTIVE = SECONDARY) --- */
@@ -295,6 +303,7 @@ def inject_custom_css():
         padding: 2px 9px;
         border-radius: 12px;
         border: 1px solid #BAE6FD;
+        white-space: nowrap;
     }
 
     /* --- CORPORATE TABLES --- */
@@ -558,40 +567,40 @@ def inject_custom_css():
         line-height: 1.5;
     }
 
-    /* --- KPI CARDS (HOME) --- */
+    /* --- EXECUTIVE COCKPIT HOME: KPI CARDS --- */
     .kpi-card {
         background-color: #FFFFFF;
         border-radius: 8px;
-        padding: 20px 14px;
+        padding: 16px 14px 12px 14px;
         text-align: center;
         box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
-        border: 1px solid #E2E8F0;
+        border: 1px solid #DCE3EC;
         border-top: 4px solid #002B5C;
         transition: all 0.25s ease;
     }
     .kpi-card:hover {
         border-top-color: #F37021;
-        transform: translateY(-3px);
+        transform: translateY(-2px);
         box-shadow: 0 8px 18px rgba(0, 43, 92, 0.12);
     }
     .kpi-title {
         color: #64748B;
-        font-size: 11.5px;
+        font-size: 11px;
         font-weight: 800;
         letter-spacing: 0.6px;
         text-transform: uppercase;
-        margin-bottom: 8px;
+        margin-bottom: 6px;
     }
     .kpi-val {
         color: #0F172A;
-        font-size: 36px;
+        font-size: 34px;
         font-weight: 900;
-        line-height: 1.1;
-        margin-bottom: 8px;
+        line-height: 1.08;
+        margin-bottom: 7px;
     }
     .kpi-mom {
         display: inline-block;
-        font-size: 12px;
+        font-size: 11.5px;
         font-weight: 700;
         padding: 2px 10px;
         border-radius: 12px;
@@ -602,52 +611,134 @@ def inject_custom_css():
         color: #475569;
         font-size: 11px;
         font-weight: 600;
-        line-height: 1.35;
+        line-height: 1.3;
+    }
+    .kpi-metrics-strip {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        gap: 6px;
+        margin-top: 8px;
+        padding-top: 8px;
+        border-top: 1px dashed #E2E8F0;
+        flex-wrap: wrap;
+    }
+    .kpi-chip-rate {
+        background-color: #EFF6FF;
+        color: #002B5C;
+        border: 1px solid #BFDBFE;
+        font-size: 10.5px;
+        font-weight: 700;
+        padding: 2px 8px;
+        border-radius: 10px;
+    }
+    .kpi-chip-chronic {
+        background-color: #FEF2F2;
+        color: #B91C1C;
+        border: 1px solid #FECACA;
+        font-size: 10.5px;
+        font-weight: 700;
+        padding: 2px 8px;
+        border-radius: 10px;
+    }
+    .kpi-chip-ok {
+        background-color: #ECFDF5;
+        color: #047857;
+        border: 1px solid #A7F3D0;
+        font-size: 10.5px;
+        font-weight: 700;
+        padding: 2px 8px;
+        border-radius: 10px;
     }
     .kpi-fleet-tag {
-        color: #00529B;
+        color: #64748B;
         font-size: 10px;
-        font-weight: 700;
-        margin-top: 3px;
+        font-weight: 600;
+        margin-top: 5px;
     }
 
-    /* --- EXECUTIVE BANNER (HOME) --- */
-    .exec-banner {
-        background: linear-gradient(120deg, #00234B 0%, #003D7A 70%, #00529B 100%);
+    /* --- EXECUTIVE COCKPIT HOME: MID ROW & BRAND SPOTLIGHT --- */
+    .home-spacer {
+        height: 8px;
+    }
+    .cockpit-table {
+        width: 100%;
+        border-collapse: collapse;
+        background-color: #FFFFFF;
+        margin-top: 4px;
+        margin-bottom: 10px;
+        border-radius: 6px;
+        overflow: hidden;
+        border: 1px solid #DCE3EC;
+    }
+    .cockpit-table th {
+        background-color: #002B5C;
+        color: #FFFFFF;
+        text-align: center;
+        padding: 6.5px 6px;
+        font-size: 10.8px;
+        font-weight: 700;
+        letter-spacing: 0.3px;
+        border: 1px solid #003D7A;
+    }
+    .cockpit-table td {
+        text-align: center;
+        padding: 7px 6px;
+        font-size: 11.5px;
+        color: #1E293B;
+        border: 1px solid #E2E8F0;
+    }
+    .cockpit-table tr:hover td {
+        background-color: #F8FAFC;
+    }
+    .share-sub {
+        color: #64748B;
+        font-size: 10px;
+        font-weight: 600;
+    }
+    .cockpit-brand-box {
+        background-color: #F8FAFC;
+        border: 1px solid #DCE3EC;
+        border-radius: 6px;
+        padding: 9px 11px;
+        margin-top: 2px;
+    }
+    .cockpit-hotspot-line {
+        margin-top: 7px;
+        padding-top: 6px;
+        border-top: 1px dashed #CBD5E1;
+        font-size: 11px;
+        color: #334155;
+        line-height: 1.4;
+    }
+
+    /* --- COMPACT EXECUTIVE FOOTER BAR (HOME) --- */
+    .exec-footer-bar {
+        background: linear-gradient(90deg, #00234B 0%, #003D7A 68%, #00529B 100%);
         border-radius: 8px;
-        padding: 28px 36px;
+        border-left: 5px solid #F37021;
+        padding: 13px 24px;
         margin-top: 10px;
         display: flex;
         justify-content: space-between;
         align-items: center;
-        box-shadow: 0 6px 16px rgba(0, 43, 92, 0.18);
+        box-shadow: 0 4px 12px rgba(0, 43, 92, 0.16);
     }
-    .exec-left {
-        border-left: 5px solid #F37021;
-        padding-left: 22px;
-    }
-    .exec-title {
+    .exec-footer-title {
         color: #FBBF24;
-        font-size: 26px;
+        font-size: 14px;
         font-weight: 800;
-        letter-spacing: 0.8px;
-        margin-bottom: 4px;
+        letter-spacing: 0.7px;
+        margin-bottom: 3px;
     }
-    .exec-sub {
-        color: #FFFFFF;
-        font-size: 15px;
-        font-weight: 700;
-        letter-spacing: 0.5px;
-        margin-bottom: 12px;
-    }
-    .exec-meta {
-        color: #CBD5E1;
-        font-size: 13px;
+    .exec-footer-meta {
+        color: #E2E8F0;
+        font-size: 11.8px;
         font-weight: 500;
-        line-height: 1.55;
+        line-height: 1.4;
     }
-    .exec-logo img {
-        height: 60px;
+    .exec-footer-logo img {
+        height: 36px;
         filter: brightness(0) invert(1);
     }
     </style>
