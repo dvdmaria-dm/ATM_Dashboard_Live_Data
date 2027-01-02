@@ -1,7 +1,7 @@
 # ==============================================================================
 # monthly_views.py
 # Modular UI Renderers (100% English, Presentation-Sterile):
-#   - Home: Executive Cockpit (KPI Cards w/ Rate & Chronic + Split Trend/Focus + Footer)
+#   - Home: Executive Cockpit (Equal-Height Cards + Peak Brand & Branch Intensity)
 #   - Category Tabs: Key Takeaway Strip, Brand Mix (/ATM), Watchlist, Inspect Branch
 #   - Logistic Tab: Callback Sub-Tabs & Safe Wide Table Renderer
 # ==============================================================================
@@ -247,8 +247,12 @@ def _build_brand_bar_html(df_m3: pd.DataFrame, brand_asset_map: dict | None = No
     )
 
 
-def _build_home_brand_snapshot_html(df_m3: pd.DataFrame, brand_hotspots: list) -> str:
-    """Renders National Brand Volume Mix (all 4 categories) + apple-to-apple Peak Intensity callout."""
+def _build_home_brand_snapshot_html(
+    df_m3: pd.DataFrame,
+    brand_hotspots: list,
+    branch_hotspots: list,
+) -> str:
+    """Renders National Brand Volume Mix + Peak Brand Intensity + Peak Branch Intensity."""
     cat_keys = {cfg["exact_key"] for cfg in CATEGORIES.values()}
     df_scope = df_m3[df_m3["KATEGORI_KEY"].isin(cat_keys)]
 
@@ -302,19 +306,45 @@ def _build_home_brand_snapshot_html(df_m3: pd.DataFrame, brand_hotspots: list) -
             f"<div class='brand-seg' style='width:{pct:.2f}%; background-color:{color};'></div>"
         )
 
-    hotspot_html = ""
+    insight_rows = []
     if brand_hotspots:
-        top_spots = sorted(brand_hotspots, key=lambda x: x["rate"], reverse=True)[:2]
-        spot_items = [
-            f"<b style='color:#B91C1C;'>{_esc(s['merk'])} {s['rate']:.2f}/ATM</b> "
-            f"<span style='color:#475569;'>({_esc(s['category'])})</span>"
-            for s in top_spots
-        ]
-        hotspot_html = (
-            f"<div class='cockpit-hotspot-line'>"
-            f"<b style='color:#002B5C;'>Peak Brand Intensity:</b> &nbsp;{' &nbsp;&middot;&nbsp; '.join(spot_items)}"
+        top_brand_spots = sorted(brand_hotspots, key=lambda x: x["rate"], reverse=True)[:2]
+        brand_items = []
+        for s in top_brand_spots:
+            tip = f"{s['merk']} ({s['category']}): {s['count']:,} incidents across {s['fleet']} ATMs"
+            brand_items.append(
+                f"<span class='insight-spot-item' title='{_esc(tip)}'>"
+                f"<b style='color:#B91C1C;'>{_esc(s['merk'])} {s['rate']:.2f}/ATM</b> "
+                f"<span style='color:#475569;'>({_esc(s['category'])})</span>"
+                f"</span>"
+            )
+        insight_rows.append(
+            f"<div class='cockpit-insight-row'>"
+            f"<b style='color:#002B5C;'>Peak Brand Intensity:</b> &nbsp;{' &nbsp;&middot;&nbsp; '.join(brand_items)}"
             f"</div>"
         )
+
+    if branch_hotspots:
+        top_branch_spots = sorted(branch_hotspots, key=lambda x: x["rate"], reverse=True)[:2]
+        branch_items = []
+        for b in top_branch_spots:
+            tip = f"{b['branch']} ({b['category']}): {b['count']:,} incidents across {b['fleet']} ATMs"
+            branch_items.append(
+                f"<span class='insight-spot-item' title='{_esc(tip)}'>"
+                f"<b style='color:#C2410C;'>{_esc(b['branch'])} {b['rate']:.2f}/ATM</b> "
+                f"<span style='color:#475569;'>({_esc(b['category'])})</span>"
+                f"</span>"
+            )
+        insight_rows.append(
+            f"<div class='cockpit-insight-row'>"
+            f"<b style='color:#002B5C;'>Peak Branch Intensity:</b> &nbsp;{' &nbsp;&middot;&nbsp; '.join(branch_items)}"
+            f"</div>"
+        )
+
+    insights_html = (
+        f"<div class='cockpit-insights-wrap'>{''.join(insight_rows)}</div>"
+        if insight_rows else ""
+    )
 
     return (
         f"<div class='cockpit-brand-box'>"
@@ -323,13 +353,13 @@ def _build_home_brand_snapshot_html(df_m3: pd.DataFrame, brand_hotspots: list) -
         f"<div class='brand-legend'>{''.join(legend_items)}</div>"
         f"</div>"
         f"<div class='brand-track'>{''.join(segments)}</div>"
-        f"{hotspot_html}"
+        f"{insights_html}"
         f"</div>"
     )
 
 
 # ==========================================
-# 1. VIEW: HOME (OPTION 2 — EXECUTIVE COCKPIT)
+# 1. VIEW: HOME (OPTION 2A — POLISHED EXECUTIVE COCKPIT)
 # ==========================================
 def render_home(df_master: pd.DataFrame, m1: pd.Period, m2: pd.Period, m3: pd.Period, asset_pops: dict):
     df_m1 = df_master[df_master["Periode"] == m1]
@@ -340,6 +370,7 @@ def render_home(df_master: pd.DataFrame, m1: pd.Period, m2: pd.Period, m3: pd.Pe
     trend_records = []
     focus_rows = []
     brand_hotspots = []
+    branch_hotspots = []
 
     for col, (kat_name, cfg) in zip(cols, CATEGORIES.items()):
         key = cfg["exact_key"]
@@ -369,8 +400,19 @@ def render_home(df_master: pd.DataFrame, m1: pd.Period, m2: pd.Period, m3: pd.Pe
 
         trend_records.append({"Category": kat_name, "M1": v1, "M2": v2, "M3": v3})
 
-        # Compute Top #1 Branch for Executive Focus Panel
+        # Compute Branch Summary for Top #1 Volume & Peak Branch Intensity (all branches)
         df_br = build_branch_summary(df_kat, m1, m2, m3, branch_map, method)
+        if not df_br.empty:
+            for br_r in df_br.itertuples(index=False):
+                if br_r.TOTAL_ATM > 0 and br_r.M3 > 0:
+                    branch_hotspots.append({
+                        "category": kat_name,
+                        "branch": str(br_r.CABANG),
+                        "rate": float(br_r.M3) / int(br_r.TOTAL_ATM),
+                        "count": int(br_r.M3),
+                        "fleet": int(br_r.TOTAL_ATM),
+                    })
+
         if not df_br.empty and int(df_br.iloc[0]["M3"]) > 0:
             top_r = df_br.iloc[0]
             br_m3 = int(top_r["M3"])
@@ -401,7 +443,7 @@ def render_home(df_master: pd.DataFrame, m1: pd.Period, m2: pd.Period, m3: pd.Pe
                 "arrow": "-",
             })
 
-        # Apple-to-apple Peak Brand Rate/ATM tracker for this category
+        # Apple-to-apple Peak Brand Rate/ATM tracker
         if not s3.empty and brand_map:
             s3_real = s3[s3["_IS_REAL_TID"] & (s3["TID"] != "")] if "_IS_REAL_TID" in s3.columns else s3[s3["TID"] != ""]
             if not s3_real.empty:
@@ -417,6 +459,8 @@ def render_home(df_master: pd.DataFrame, m1: pd.Period, m2: pd.Period, m3: pd.Pe
                             "category": kat_name,
                             "merk": mk,
                             "rate": float(mk_cnt) / mk_fleet,
+                            "count": int(mk_cnt),
+                            "fleet": mk_fleet,
                         })
 
         with col:
@@ -435,10 +479,7 @@ def render_home(df_master: pd.DataFrame, m1: pd.Period, m2: pd.Period, m3: pd.Pe
             )
             st.markdown(kpi_html, unsafe_allow_html=True)
 
-    # Breathing room spacer between Row 1 (KPIs) and Row 2 (Executive Cockpit)
-    st.markdown("<div class='home-spacer'></div>", unsafe_allow_html=True)
-
-    # --- ROW 2: SPLIT EXECUTIVE COCKPIT (58% LEFT CHART : 42% RIGHT FOCUS) ---
+    # --- ROW 2: SPLIT EXECUTIVE COCKPIT (58% LEFT CHART : 42% RIGHT FOCUS — FLUSH ALIGNED) ---
     col_chart, col_focus = st.columns([1.35, 1.0], gap="medium")
 
     with col_chart:
@@ -471,8 +512,8 @@ def render_home(df_master: pd.DataFrame, m1: pd.Period, m2: pd.Period, m3: pd.Pe
             max_y = max(df_trend[["M1", "M2", "M3"]].max().max(), 10)
             fig.update_layout(
                 barmode="group",
-                height=282,
-                margin=dict(l=10, r=10, t=28, b=8),
+                height=260,
+                margin=dict(l=10, r=10, t=26, b=8),
                 plot_bgcolor="white",
                 paper_bgcolor="white",
                 legend=dict(orientation="h", yanchor="bottom", y=1.03, xanchor="center", x=0.5, font=dict(size=11)),
@@ -530,7 +571,7 @@ def render_home(df_master: pd.DataFrame, m1: pd.Period, m2: pd.Period, m3: pd.Pe
             )
             st.markdown(focus_table_html, unsafe_allow_html=True)
 
-            brand_snapshot_html = _build_home_brand_snapshot_html(df_m3, brand_hotspots)
+            brand_snapshot_html = _build_home_brand_snapshot_html(df_m3, brand_hotspots, branch_hotspots)
             if brand_snapshot_html:
                 st.markdown(brand_snapshot_html, unsafe_allow_html=True)
 
