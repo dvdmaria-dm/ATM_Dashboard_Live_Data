@@ -1,7 +1,7 @@
 # ==============================================================================
 # monthly_dialogs.py
 # Executive Pop-up Modal (@st.dialog) for Branch Deep-Dive TID & SLM Inspection
-# Fully Synchronized with Non-Destructive TID & Branch Adjustments
+# Default Top 5 TIDs + Seamless Callback Switch to Top 10 TIDs
 # ==============================================================================
 
 import html
@@ -14,6 +14,10 @@ from monthly_data import compute_affected_units, compute_metric_value
 
 def _esc(val) -> str:
     return html.escape(str(val)) if pd.notna(val) else ""
+
+
+def _set_modal_limit(state_key: str, limit_val: int):
+    st.session_state[state_key] = limit_val
 
 
 @st.dialog("Branch Performance Deep-Dive", width="large")
@@ -61,7 +65,7 @@ def show_branch_detail_modal(
     )
     st.markdown(kpi_strip_html, unsafe_allow_html=True)
 
-    # Filter real TIDs only for Top 10 TID breakdown (excludes branch-level overlay rows)
+    # Filter real TIDs only for TID breakdown (excludes branch-level overlay rows)
     if "_IS_REAL_TID" in df_branch_m3.columns:
         df_real = df_branch_m3[df_branch_m3["_IS_REAL_TID"] & (df_branch_m3["TID"] != "")]
     else:
@@ -78,16 +82,48 @@ def show_branch_detail_modal(
     else:
         tid_totals = df_real["TID"].value_counts()
 
-    top_tids = tid_totals[tid_totals > 0].sort_values(ascending=False).head(10)
+    active_tids = tid_totals[tid_totals > 0].sort_values(ascending=False)
+    total_active_tids = int(len(active_tids))
 
-    if top_tids.empty:
+    if total_active_tids == 0:
         st.info("No active problem TIDs remaining for this branch in this period.")
         return
 
-    st.markdown(
-        f"<div class='section-title'><span>Top Problem Terminal IDs — {_esc(branch_name)} (Top {len(top_tids)})</span></div>",
-        unsafe_allow_html=True,
-    )
+    # Default Top 5 + Seamless Switch to Top 10 (Scoped per Branch/Category/Period)
+    limit_key = f"modal_top_n_{kat_name}_{m3_str}_{branch_name}"
+    if limit_key not in st.session_state or total_active_tids <= 5:
+        st.session_state[limit_key] = 5
+
+    current_limit = int(st.session_state[limit_key])
+    top_tids = active_tids.head(current_limit)
+
+    h_col1, h_col2, h_col3 = st.columns([3.7, 0.65, 0.65], vertical_alignment="center", gap="small")
+    with h_col1:
+        st.markdown(
+            f"<div class='section-title' style='margin:0;'>"
+            f"<span>Top Problem Terminal IDs — {_esc(branch_name)} (Showing {len(top_tids)} of {total_active_tids} TIDs)</span>"
+            f"</div>",
+            unsafe_allow_html=True,
+        )
+    with h_col2:
+        st.button(
+            "Top 5",
+            key=f"{limit_key}_btn5",
+            type="primary" if current_limit == 5 else "secondary",
+            use_container_width=True,
+            on_click=_set_modal_limit,
+            args=(limit_key, 5),
+        )
+    with h_col3:
+        st.button(
+            "Top 10",
+            key=f"{limit_key}_btn10",
+            type="primary" if current_limit == 10 else "secondary",
+            use_container_width=True,
+            on_click=_set_modal_limit,
+            args=(limit_key, 10),
+            disabled=(total_active_tids <= 5),
+        )
 
     if "_IS_V2" in df_real.columns:
         meta_per_tid = df_real.sort_values("_IS_V2", ascending=False).drop_duplicates(subset=["TID"]).set_index("TID")
