@@ -2,7 +2,7 @@
 # monthly_export.py
 # Executive Excel Pack Generator (.xlsx) — Corporate BRI Styling
 # Generates 3 Sheets: Executive_Summary, Branch_Performance, Chronic_Watchlist_GT3x
-# 100% Synchronized with Non-Destructive Manual Adjustments & SLM Visit History
+# Synchronized with Manual Adjustments, SLM Visit History, & Brand Ratios (/ATM)
 # ==============================================================================
 
 import io
@@ -13,14 +13,13 @@ from monthly_config import ACTION_LABELS, CATEGORIES
 from monthly_data import (
     build_branch_summary,
     calculate_mom,
-    compute_affected_units,
     compute_metric_value,
     compute_tiering,
     get_latest_input,
 )
 
 
-def _brand_split_text(df_m3: pd.DataFrame) -> str:
+def _brand_split_text(df_m3: pd.DataFrame, brand_asset_map: dict | None = None) -> str:
     if df_m3.empty:
         return "-"
     if "_IS_REAL_TID" in df_m3.columns:
@@ -43,7 +42,17 @@ def _brand_split_text(df_m3: pd.DataFrame) -> str:
     total = int(vc.sum())
     if total <= 0:
         return "-"
-    return " | ".join([f"{m}: {v / total * 100:.1f}% ({int(v)})" for m, v in vc.items()])
+
+    brand_asset_map = brand_asset_map or {}
+    parts = []
+    for m, v in vc.items():
+        pct = v / total * 100.0
+        fleet_cnt = int(brand_asset_map.get(m, 0))
+        if fleet_cnt > 0:
+            parts.append(f"{m}: {pct:.1f}% ({int(v)} | {v / fleet_cnt:.2f}/ATM)")
+        else:
+            parts.append(f"{m}: {pct:.1f}% ({int(v)})")
+    return " | ".join(parts)
 
 
 def build_monthly_excel_pack(
@@ -66,9 +75,7 @@ def build_monthly_excel_pack(
 
     wb = openpyxl.Workbook()
 
-    # Corporate BRI Excel Styles
     navy_fill = PatternFill(start_color="002B5C", end_color="002B5C", fill_type="solid")
-    subhdr_fill = PatternFill(start_color="E0F2FE", end_color="E0F2FE", fill_type="solid")
     zebra_fill = PatternFill(start_color="F8FAFC", end_color="F8FAFC", fill_type="solid")
     white_fill = PatternFill(start_color="FFFFFF", end_color="FFFFFF", fill_type="solid")
 
@@ -86,7 +93,6 @@ def build_monthly_excel_pack(
 
     align_center = Alignment(horizontal="center", vertical="center", wrap_text=True)
     align_left = Alignment(horizontal="left", vertical="center", wrap_text=True)
-    align_right = Alignment(horizontal="right", vertical="center", wrap_text=True)
 
     def _style_table(ws, header_row: int, last_row: int, n_cols: int, left_cols: set, mom_col: int | None = None):
         for col_idx in range(1, n_cols + 1):
@@ -112,7 +118,7 @@ def build_monthly_excel_pack(
                     elif "▼" in c.value:
                         c.font = green_font
 
-    def _autofit(ws, max_width: int = 46):
+    def _autofit(ws, max_width: int = 48):
         for col in ws.columns:
             col_letter = get_column_letter(col[0].column)
             best = 10
@@ -146,9 +152,9 @@ def build_monthly_excel_pack(
         "Category", "Fleet Basis", "Total Fleet",
         m1_lbl, m2_lbl, m3_lbl, "Δ MoM",
         "1 Time", "2–3 Times", "> 3 Times",
-        "Affected ATMs", "% of Fleet", "Brand Composition",
+        "Affected ATMs", "% of Fleet", "Brand Composition (Share & Rate/ATM)",
     ]
-    ws1.append([])  # row 5 spacer
+    ws1.append([])
     for idx, h in enumerate(sum_headers, start=1):
         ws1.cell(row=5, column=idx, value=h)
 
@@ -157,8 +163,9 @@ def build_monthly_excel_pack(
     for kat_name, cfg in CATEGORIES.items():
         key = cfg["exact_key"]
         method = cfg["calc_method"]
-        pop_info = asset_pops.get(cfg["pop_key"], {"total": 0, "by_branch": {}})
+        pop_info = asset_pops.get(cfg["pop_key"], {"total": 0, "by_branch": {}, "by_brand": {}})
         total_fleet = int(pop_info["total"])
+        brand_map = pop_info.get("by_brand", {})
 
         df_kat = df_master[df_master["KATEGORI_KEY"] == key]
         df_m1 = df_kat[df_kat["Periode"] == m1]
@@ -173,7 +180,7 @@ def build_monthly_excel_pack(
 
         t1, t23, t3, tot_u = compute_tiering(df_m3, method)
         pct_fleet = (tot_u / total_fleet * 100.0) if total_fleet > 0 else 0.0
-        brand_txt = _brand_split_text(df_m3)
+        brand_txt = _brand_split_text(df_m3, brand_map)
 
         vals = [
             kat_name, cfg["pop_label"], total_fleet,
@@ -182,16 +189,17 @@ def build_monthly_excel_pack(
         ]
         for c_idx, val in enumerate(vals, start=1):
             ws1.cell(row=cur_row, column=c_idx, value=val)
-        ws1.cell(row=cur_row, column=1).font = bold_font
-        ws1.cell(row=cur_row, column=10).font = red_font if t3 > 0 else body_font
         cur_row += 1
 
         act_plan, q1, q2, q3, q4 = get_latest_input(df_inputs, m3_str, kat_name)
         action_rows.append([kat_name, q1, q2, q3, q4, act_plan or "-"])
 
     _style_table(ws1, 5, cur_row - 1, len(sum_headers), left_cols={1, 2, 13}, mom_col=7)
+    for r_i in range(6, cur_row):
+        ws1.cell(row=r_i, column=1).font = bold_font
+        if (ws1.cell(row=r_i, column=10).value or 0) > 0:
+            ws1.cell(row=r_i, column=10).font = red_font
 
-    # Table 2 on Sheet 1: Action Plan & Follow-up Summary
     ap_title_row = cur_row + 1
     ws1.cell(row=ap_title_row, column=1, value=f"2. FOLLOW-UP SUMMARY & ACTION PLAN ({m3_str.upper()})").font = sec_font
     ap_hdr_row = ap_title_row + 1
@@ -208,7 +216,7 @@ def build_monthly_excel_pack(
 
     _style_table(ws1, ap_hdr_row, ap_row - 1, len(ap_headers), left_cols={1, 6})
     ws1.freeze_panes = "A6"
-    _autofit(ws1, max_width=52)
+    _autofit(ws1, max_width=58)
 
     # ==========================================================================
     # SHEET 2: BRANCH PERFORMANCE (ALL 4 CATEGORIES)
@@ -327,7 +335,6 @@ def build_monthly_excel_pack(
             ]
             for c_idx, val in enumerate(vals, start=1):
                 ws3.cell(row=ch_row, column=c_idx, value=val)
-            ws3.cell(row=ch_row, column=7).font = red_font
             ch_row += 1
 
     if ch_row > 5:
