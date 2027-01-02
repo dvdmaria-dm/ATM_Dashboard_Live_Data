@@ -1,7 +1,7 @@
 # ==============================================================================
 # monthly_styles.py
-# Corporate BRI Styling: Precision Fullscreen Balance, Compact/Wide Tables,
-# & Discreet Ghost Trigger Button for Manual Adjustments
+# Corporate BRI Styling: Executive Highlight Strip, Brand Bar, Watchlist Pill,
+# Balanced Fullscreen Fit, & Discreet Ghost Button
 # ==============================================================================
 
 import streamlit as st
@@ -12,8 +12,8 @@ def inject_custom_css():
     <style>
     /* --- BASE LAYOUT (BALANCED FULLSCREEN FIT) --- */
     .block-container {
-        padding-top: 0.45rem !important;
-        padding-bottom: 1.0rem !important;
+        padding-top: 0.4rem !important;
+        padding-bottom: 0.85rem !important;
         padding-left: 2.0rem !important;
         padding-right: 2.0rem !important;
         max-width: 98% !important;
@@ -25,7 +25,7 @@ def inject_custom_css():
         font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
     }
     [data-testid="stVerticalBlock"] {
-        gap: 0.65rem !important;
+        gap: 0.55rem !important;
     }
     h1, h2, h3 { color: #002B5C !important; font-weight: 700; }
 
@@ -91,9 +91,32 @@ def inject_custom_css():
         color: #FFFFFF !important;
     }
 
+    /* --- COMPACT CHRONIC WATCHLIST (>3x) PILL BUTTON --- */
+    div[class*="st-key-chronic_btn_"] button {
+        background-color: #FEF2F2 !important;
+        border: 1px solid #FCA5A5 !important;
+        color: #B91C1C !important;
+        min-height: 28px !important;
+        padding: 2px 10px !important;
+        border-radius: 16px !important;
+        font-size: 11px !important;
+    }
+    div[class*="st-key-chronic_btn_"] button p {
+        color: #B91C1C !important;
+        font-size: 11px !important;
+        font-weight: 700 !important;
+    }
+    div[class*="st-key-chronic_btn_"] button:hover {
+        background-color: #DC2626 !important;
+        border-color: #DC2626 !important;
+        color: #FFFFFF !important;
+    }
+    div[class*="st-key-chronic_btn_"] button:hover p {
+        color: #FFFFFF !important;
+    }
+
     /* --- DISCREET GHOST TRIGGER BUTTON (INVISIBLE TO AUDIENCE UNTIL HOVERED) --- */
-    .st-key-ghost_adj_trigger button,
-    div[data-testid="stElementContainer"]:has(.ghost-anchor) + div[data-testid="stElementContainer"] button {
+    .st-key-ghost_adj_trigger button {
         background-color: transparent !important;
         border: 1px solid transparent !important;
         box-shadow: none !important;
@@ -104,20 +127,99 @@ def inject_custom_css():
         font-size: 14px !important;
         transition: opacity 0.25s ease, background-color 0.2s ease !important;
     }
-    .st-key-ghost_adj_trigger button p,
-    div[data-testid="stElementContainer"]:has(.ghost-anchor) + div[data-testid="stElementContainer"] button p {
+    .st-key-ghost_adj_trigger button p {
         color: #94A3B8 !important;
     }
-    .st-key-ghost_adj_trigger button:hover,
-    div[data-testid="stElementContainer"]:has(.ghost-anchor) + div[data-testid="stElementContainer"] button:hover {
+    .st-key-ghost_adj_trigger button:hover {
         opacity: 0.92 !important;
         background-color: #E2E8F0 !important;
         border: 1px solid #94A3B8 !important;
         color: #002B5C !important;
     }
-    .st-key-ghost_adj_trigger button:hover p,
-    div[data-testid="stElementContainer"]:has(.ghost-anchor) + div[data-testid="stElementContainer"] button:hover p {
+    .st-key-ghost_adj_trigger button:hover p {
         color: #002B5C !important;
+    }
+
+    /* --- EXECUTIVE HIGHLIGHT STRIP (AUTO KEY TAKEAWAY) --- */
+    .exec-highlight-strip {
+        background: linear-gradient(90deg, #EDF4FC 0%, #FFFFFF 100%);
+        border: 1px solid #D3E3F5;
+        border-left: 4px solid #00529B;
+        border-radius: 6px;
+        padding: 7px 14px;
+        font-size: 12px;
+        color: #1E293B;
+        line-height: 1.4;
+        box-shadow: 0 1px 3px rgba(0, 43, 92, 0.05);
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+    .exec-strip-badge {
+        background-color: #002B5C;
+        color: #FBBF24;
+        font-size: 10px;
+        font-weight: 800;
+        letter-spacing: 0.6px;
+        padding: 2px 8px;
+        border-radius: 4px;
+        white-space: nowrap;
+        text-transform: uppercase;
+    }
+
+    /* --- MACHINE BRAND COMPOSITION BAR (COMPACT & EXECUTIVE) --- */
+    .brand-bar-card {
+        background-color: #FFFFFF;
+        border: 1px solid #DCE3EC;
+        border-radius: 6px;
+        padding: 7px 11px;
+        margin-bottom: 6px;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    }
+    .brand-bar-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-bottom: 5px;
+        font-size: 11px;
+    }
+    .brand-bar-lbl {
+        font-weight: 800;
+        color: #002B5C;
+        letter-spacing: 0.3px;
+        text-transform: uppercase;
+        font-size: 10.5px;
+    }
+    .brand-legend {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+        font-size: 11px;
+        font-weight: 700;
+        color: #334155;
+    }
+    .brand-dot {
+        display: inline-block;
+        width: 8px;
+        height: 8px;
+        border-radius: 2px;
+        margin-right: 4px;
+        vertical-align: middle;
+    }
+    .brand-track {
+        width: 100%;
+        height: 8px;
+        border-radius: 4px;
+        overflow: hidden;
+        display: flex;
+        background-color: #E2E8F0;
+    }
+    .brand-seg {
+        height: 100%;
+        transition: width 0.3s ease;
     }
 
     /* --- SECTION TITLES --- */
@@ -126,8 +228,8 @@ def inject_custom_css():
         font-weight: 800;
         font-size: 13.5px;
         letter-spacing: 0.3px;
-        margin-top: 4px;
-        margin-bottom: 6px;
+        margin-top: 2px;
+        margin-bottom: 5px;
         display: flex;
         align-items: center;
         justify-content: space-between;
@@ -149,14 +251,14 @@ def inject_custom_css():
     .table-scroll-wrap {
         width: 100%;
         overflow-x: auto;
-        margin-bottom: 10px;
-        padding-bottom: 4px;
+        margin-bottom: 8px;
+        padding-bottom: 3px;
     }
     .bri-table {
         width: 100%;
         border-collapse: collapse;
         background-color: #FFFFFF;
-        margin-bottom: 8px;
+        margin-bottom: 6px;
         border-radius: 6px;
         overflow: hidden;
         box-shadow: 0 1px 4px rgba(15, 23, 42, 0.06);
@@ -167,7 +269,7 @@ def inject_custom_css():
         color: #FFFFFF;
         text-align: center;
         vertical-align: middle;
-        padding: 7px 8px;
+        padding: 6.5px 8px;
         font-weight: 700;
         font-size: 11.5px;
         letter-spacing: 0.3px;
@@ -176,7 +278,7 @@ def inject_custom_css():
     .bri-table td {
         text-align: center;
         vertical-align: middle;
-        padding: 6.5px 8px;
+        padding: 6px 8px;
         border: 1px solid #E2E8F0;
         color: #1E293B;
         font-size: 12px;
@@ -220,25 +322,18 @@ def inject_custom_css():
         white-space: nowrap;
     }
 
-    /* --- COMPACT EXPANDER --- */
-    [data-testid="stExpander"] summary {
-        padding-top: 8px !important;
-        padding-bottom: 8px !important;
-        font-size: 12.5px !important;
-    }
-
     /* --- INSPECT BRANCH LABEL --- */
     .inspect-hint {
         display: block;
         font-size: 11.5px;
         font-weight: 700;
         color: #002B5C;
-        margin-top: 6px;
-        margin-bottom: 4px;
+        margin-top: 4px;
+        margin-bottom: 3px;
         line-height: 1.4;
     }
 
-    /* --- EXECUTIVE BRANCH MODAL (st.dialog) --- */
+    /* --- EXECUTIVE MODALS (BRANCH DEEP-DIVE & CHRONIC WATCHLIST) --- */
     .modal-header-bar {
         background: linear-gradient(90deg, #00234B 0%, #00529B 100%);
         color: #FFFFFF;
@@ -250,6 +345,10 @@ def inject_custom_css():
         align-items: center;
         margin-bottom: 14px;
     }
+    .modal-header-chronic {
+        background: linear-gradient(90deg, #7F1D1D 0%, #B91C1C 100%);
+        border-left: 5px solid #FBBF24;
+    }
     .modal-branch-name {
         font-size: 18px;
         font-weight: 800;
@@ -258,12 +357,18 @@ def inject_custom_css():
     }
     .modal-branch-sub {
         font-size: 11.5px;
-        color: #CBD5E1;
+        color: #E2E8F0;
         margin-top: 2px;
     }
     .modal-kpi-grid {
         display: grid;
         grid-template-columns: repeat(5, 1fr);
+        gap: 10px;
+        margin-bottom: 14px;
+    }
+    .modal-kpi-grid-4 {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
         gap: 10px;
         margin-bottom: 14px;
     }
@@ -283,7 +388,7 @@ def inject_custom_css():
         letter-spacing: 0.4px;
     }
     .modal-kpi-val {
-        font-size: 19px;
+        font-size: 18px;
         font-weight: 800;
         color: #0F172A;
         margin-top: 3px;
@@ -335,7 +440,7 @@ def inject_custom_css():
         font-size: 10.5px;
     }
 
-    /* --- ACTION PLAN BOX --- */
+    /* --- ACTION PLAN BOX (BALANCED WITH RIGHT COLUMN) --- */
     .action-box {
         background-color: #FFFFFF;
         padding: 12px 14px;
@@ -346,7 +451,7 @@ def inject_custom_css():
         color: #1E293B;
         box-shadow: 0 1px 4px rgba(15, 23, 42, 0.05);
         white-space: pre-wrap;
-        min-height: 165px;
+        min-height: 122px;
         line-height: 1.5;
     }
 
