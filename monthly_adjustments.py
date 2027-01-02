@@ -1,7 +1,10 @@
 # ==============================================================================
 # monthly_adjustments.py
-# Non-Destructive Manual Delta Adjustment Engine (+ / -) for All 4 Categories
-# Supports BOTH Branch-Level and TID-Level Adjustments Stored in Google Sheets
+# Backstage Control Center (Hidden Behind Discreet Ghost Button ⚙):
+#   Tab 1: Update Action Plan & Follow-up Summary
+#   Tab 2: Add Non-Destructive Manual Adjustments (+ / -, TID & Branch Level)
+#   Tab 3: Manage / Delete Active Adjustments
+#   Tab 4: 1-Click Executive Excel Pack Export (.xlsx)
 # ==============================================================================
 
 from datetime import datetime
@@ -11,6 +14,7 @@ import pandas as pd
 import streamlit as st
 
 from monthly_config import (
+    ACTION_LABELS,
     CATEGORIES,
     LEGACY_SPREADSHEET_ID,
     SHEET_LEGACY_ADJUSTMENTS,
@@ -20,7 +24,12 @@ from monthly_data import (
     _clean_tid,
     compute_metric_value,
     get_gspread_client,
+    get_latest_input,
+    load_dashboard_inputs,
+    load_slm_visit_map,
+    save_dashboard_input,
 )
+from monthly_export import build_monthly_excel_pack
 
 ADJ_HEADERS = [
     "Adj_ID", "Timestamp", "Category", "Period",
@@ -143,13 +152,7 @@ def apply_manual_adjustments(
     df_adj: pd.DataFrame,
     tid_meta_map: dict,
 ) -> pd.DataFrame:
-    """
-    Applies non-destructive + / - adjustments in memory on top of AIMS_Master_V2.
-    - Adds `_VAL` (effective incident count), `_IS_REAL_TID`, and `_IS_V2`.
-    - TID-level deltas update Global, Branch, Unit Tiering, Affected ATMs, & Modal Top TIDs.
-    - Branch-level deltas update Global, Branch Chart/Table, & Modal Branch Totals
-      without fabricating fake TIDs or distorting Unit Tiering.
-    """
+    """Applies non-destructive + / - adjustments in memory on top of AIMS_Master_V2."""
     if df_master.empty:
         return df_master
 
@@ -183,7 +186,6 @@ def apply_manual_adjustments(
     if adj.empty:
         return df
 
-    # Build fast fallback metadata lookup from V2 DB itself
     v2_tid_meta = (
         df[df["TID"] != ""]
         .drop_duplicates(subset=["TID"], keep="last")
@@ -191,7 +193,7 @@ def apply_manual_adjustments(
         .to_dict("index")
     )
 
-    # --- STEP A: APPLY TID-LEVEL DELTAS FIRST ---
+    # --- STEP A: TID-LEVEL DELTAS ---
     tid_adj = adj[(adj["LEVEL_KEY"] == "TID") & (adj["TID_CLEAN"] != "")]
     if not tid_adj.empty:
         tid_grouped = (
@@ -214,7 +216,6 @@ def apply_manual_adjustments(
             if eff_delta == 0:
                 continue
 
-            # Resolve Branch, Location, and Brand automatically
             if row.TID_CLEAN in v2_tid_meta:
                 meta = v2_tid_meta[row.TID_CLEAN]
                 branch = meta["CABANG"] or row.FALLBACK_BR
@@ -257,7 +258,7 @@ def apply_manual_adjustments(
         if new_tid_rows:
             df = pd.concat([df, pd.DataFrame(new_tid_rows)], ignore_index=True)
 
-    # --- STEP B: APPLY BRANCH-LEVEL DELTAS SECOND ---
+    # --- STEP B: BRANCH-LEVEL DELTAS ---
     br_adj = adj[(adj["LEVEL_KEY"] == "BRANCH") & (adj["BRANCH_CLEAN"] != "")]
     if not br_adj.empty:
         br_grouped = (
@@ -311,34 +312,82 @@ def apply_manual_adjustments(
 
 
 # ==========================================
-# 3. HIDDEN ADMIN MODAL (@st.dialog)
+# 3. BACKSTAGE CONTROL CENTER MODAL (@st.dialog)
 # ==========================================
-@st.dialog("Manual Data Adjustment (Overlay Mode)", width="large")
-def show_adjustment_modal(
+@st.dialog("Backstage Control Center (Presenter Only)", width="large")
+def show_backstage_modal(
     df_effective: pd.DataFrame,
     df_adj: pd.DataFrame,
     available_periods: list,
-    default_period: pd.Period,
+    m1: pd.Period,
+    m2: pd.Period,
+    m3: pd.Period,
+    m3_str: str,
     default_category: str,
+    asset_pops: dict,
     tid_meta_map: dict,
     all_branches: list,
 ):
     st.caption(
-        "Non-destructive adjustment layer (+ / -). Original records in AIMS_MASTER_V2_DB "
-        "remain completely untouched. Saved entries persist in 'Manual_Adjustments'."
+        "Private presenter workspace — hidden from audience view. Manage Action Plans, "
+        "non-destructive data adjustments (+ / -), and Executive Excel exports here."
     )
 
-    tab_add, tab_manage = st.tabs(["➕ Add Adjustment", f"📋 Active Adjustments ({len(df_adj)})"])
+    tab_ap, tab_add, tab_manage, tab_export = st.tabs([
+        "📝 Action Plan & Summary",
+        "➕ Add Adjustment",
+        f"📋 Active Adjustments ({len(df_adj)})",
+        "📥 Export Excel Pack",
+    ])
 
     cat_names = list(CATEGORIES.keys())
     default_cat_idx = cat_names.index(default_category) if default_category in cat_names else 0
-    period_opts = [str(p) for p in sorted(available_periods, reverse=True)]
-    default_per_str = str(default_period)
-    if default_per_str not in period_opts:
-        period_opts.insert(0, default_per_str)
-    default_per_idx = period_opts.index(default_per_str)
+    sorted_periods_desc = sorted(available_periods, reverse=True)
+    period_ym_opts = [str(p) for p in sorted_periods_desc]
+    period_label_opts = [p.strftime("%B %Y") for p in sorted_periods_desc]
 
-    # ------------------ TAB 1: ADD ADJUSTMENT ------------------
+    default_ym = str(m3)
+    if default_ym not in period_ym_opts:
+        period_ym_opts.insert(0, default_ym)
+        period_label_opts.insert(0, m3_str)
+    default_per_idx = period_ym_opts.index(default_ym)
+
+    # ------------------ TAB 1: ACTION PLAN & FOLLOW-UP SUMMARY ------------------
+    with tab_ap:
+        df_inputs = load_dashboard_inputs()
+
+        ap_c1, ap_c2 = st.columns(2, gap="medium")
+        with ap_c1:
+            ap_cat = st.selectbox("Category", cat_names, index=default_cat_idx, key="bs_ap_cat")
+        with ap_c2:
+            ap_per_label = st.selectbox("Review Period", period_label_opts, index=default_per_idx, key="bs_ap_per")
+
+        cur_plan, cur_q1, cur_q2, cur_q3, cur_q4 = get_latest_input(df_inputs, ap_per_label, ap_cat)
+
+        form_suffix = f"{ap_cat}_{ap_per_label}".replace(" ", "_")
+        with st.form(key=f"bs_ap_form_{form_suffix}"):
+            new_act = st.text_area(
+                "Next Month Action Plan:",
+                value=cur_plan,
+                height=110,
+                key=f"bs_ap_txt_{form_suffix}",
+            )
+            st.markdown("**Follow-up Summary Quantities:**")
+            qa, qb = st.columns(2, gap="medium")
+            new_q1 = qa.number_input(ACTION_LABELS[0], value=cur_q1, min_value=0, step=1, key=f"bs_q1_{form_suffix}")
+            new_q2 = qb.number_input(ACTION_LABELS[1], value=cur_q2, min_value=0, step=1, key=f"bs_q2_{form_suffix}")
+            new_q3 = qa.number_input(ACTION_LABELS[2], value=cur_q3, min_value=0, step=1, key=f"bs_q3_{form_suffix}")
+            new_q4 = qb.number_input(ACTION_LABELS[3], value=cur_q4, min_value=0, step=1, key=f"bs_q4_{form_suffix}")
+
+            if st.form_submit_button("Save Action Plan & Summary", type="primary", use_container_width=True):
+                ok, msg = save_dashboard_input(ap_per_label, ap_cat, new_act, new_q1, new_q2, new_q3, new_q4)
+                if ok:
+                    st.success(msg)
+                    st.rerun()
+                else:
+                    st.error(msg)
+
+    # ------------------ TAB 2: ADD ADJUSTMENT ------------------
     with tab_add:
         adj_level = st.radio(
             "Adjustment Level",
@@ -352,7 +401,7 @@ def show_adjustment_modal(
         with c1:
             sel_cat = st.selectbox("Category", cat_names, index=default_cat_idx, key="adj_cat_sel")
         with c2:
-            sel_per_str = st.selectbox("Period (YYYY-MM)", period_opts, index=default_per_idx, key="adj_per_sel")
+            sel_per_str = st.selectbox("Period (YYYY-MM)", period_ym_opts, index=default_per_idx, key="adj_per_sel")
 
         cat_key = CATEGORIES[sel_cat]["exact_key"]
         calc_method = CATEGORIES[sel_cat]["calc_method"]
@@ -368,7 +417,6 @@ def show_adjustment_modal(
         current_count = 0
 
         if is_tid_mode:
-            # Build searchable TID list from Status Garansi + V2 DB
             tid_entries = {}
             for t_id, meta in tid_meta_map.items():
                 tid_entries[t_id] = f"{t_id}  |  {meta['branch']}  |  {meta['lokasi']} ({meta['merk']})"
@@ -415,7 +463,7 @@ def show_adjustment_modal(
                 "Adjustment Delta (+ / -)",
                 value=0,
                 step=1,
-                help="Use positive number (e.g. 5) to add, negative number (e.g. -3) to subtract.",
+                help="Positive (e.g. 5) to add, negative (e.g. -3) to subtract.",
                 key="adj_delta_input",
             )
         with d2:
@@ -447,23 +495,23 @@ def show_adjustment_modal(
             else:
                 st.error(msg)
 
-    # ------------------ TAB 2: MANAGE / DELETE ADJUSTMENTS ------------------
+    # ------------------ TAB 3: MANAGE / DELETE ADJUSTMENTS ------------------
     with tab_manage:
         if df_adj.empty:
             st.info("No manual adjustments recorded yet. Dashboard is displaying 100% pure AIMS_MASTER_V2_DB data.")
         else:
             filter_opt = st.radio(
                 "View Scope",
-                [f"Selected Period ({default_per_str})", "All Periods"],
+                [f"Selected Period ({default_ym})", "All Periods"],
                 horizontal=True,
                 key="adj_view_scope",
             )
             df_show = df_adj.copy()
             if filter_opt.startswith("Selected"):
-                df_show = df_show[df_show["Period"].astype(str).str.strip() == default_per_str]
+                df_show = df_show[df_show["Period"].astype(str).str.strip() == default_ym]
 
             if df_show.empty:
-                st.info(f"No adjustments recorded for {default_per_str}.")
+                st.info(f"No adjustments recorded for {default_ym}.")
             else:
                 st.dataframe(
                     df_show[["Adj_ID", "Period", "Category", "Level", "Branch", "TID", "Delta", "Note"]],
@@ -496,3 +544,54 @@ def show_adjustment_modal(
                             st.rerun()
                         else:
                             st.error(msg)
+
+    # ------------------ TAB 4: 1-CLICK EXECUTIVE EXCEL PACK ------------------
+    with tab_export:
+        st.markdown(f"**Executive Monthly Report Pack — {m3_str}**")
+        st.markdown(
+            "Generates a professionally formatted `.xlsx` workbook synchronized with your active "
+            "3-population fleet rules, Action Plans, SLM Visit Log, and Manual Adjustments:"
+        )
+        st.markdown(
+            "- **Sheet 1 (`Executive_Summary`):** All 4 Categories (3-Month Trend, Δ MoM, Tiering, Brand Split, Follow-up QTY & Action Plans)\n"
+            "- **Sheet 2 (`Branch_Performance`):** Complete Branch Breakdown across all 4 categories with Global Share %\n"
+            "- **Sheet 3 (`Chronic_Watchlist_GT3x`):** All National Chronic ATMs (>3 incidents) + Latest SLM Visit & Part Replaced"
+        )
+
+        cache_bytes_key = f"excel_pack_bytes_{default_ym}"
+        if st.button(
+            f"⚙️ Build Executive Excel Pack ({m3_str})",
+            type="primary",
+            use_container_width=True,
+            key="build_excel_pack_btn",
+        ):
+            with st.spinner("Compiling corporate Excel workbook..."):
+                df_inp = load_dashboard_inputs()
+                slm_map = load_slm_visit_map()
+                xlsx_bytes, status_msg = build_monthly_excel_pack(
+                    df_master=df_effective,
+                    m1=m1,
+                    m2=m2,
+                    m3=m3,
+                    m3_str=m3_str,
+                    asset_pops=asset_pops,
+                    df_inputs=df_inp,
+                    slm_visit_map=slm_map,
+                )
+            if xlsx_bytes:
+                st.session_state[cache_bytes_key] = xlsx_bytes
+                st.success(status_msg)
+            else:
+                st.error(status_msg)
+
+        if cache_bytes_key in st.session_state and st.session_state[cache_bytes_key]:
+            fname = f"BRI_Monthly_Performance_{default_ym}.xlsx"
+            st.download_button(
+                label=f"📥 Download {fname}",
+                data=st.session_state[cache_bytes_key],
+                file_name=fname,
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                type="primary",
+                use_container_width=True,
+                key="download_excel_pack_btn",
+            )
