@@ -1,7 +1,7 @@
 # ==============================================================================
 # monthly_dialogs.py
 # Executive Pop-up Modals (@st.dialog):
-#   1. Branch Performance Deep-Dive (Default Top 5 + Switch to Top 10)
+#   1. Branch Performance Deep-Dive (All Active Branches Switcher + Top 5/10 TIDs)
 #   2. National Chronic ATM Watchlist (> 3 Incidents) with Live Branch Filter
 # ==============================================================================
 
@@ -52,51 +52,98 @@ def _format_detail_cell(df_real: pd.DataFrame, tid: str) -> str:
 
 
 # ==========================================
-# 1. BRANCH PERFORMANCE DEEP-DIVE MODAL
+# 1. BRANCH PERFORMANCE DEEP-DIVE MODAL (ALL BRANCHES SWITCHER)
 # ==========================================
 @st.dialog("Branch Performance Deep-Dive", width="large")
 def show_branch_detail_modal(
-    branch_name: str,
     kat_name: str,
     pop_label: str,
     m3_str: str,
-    branch_row,
-    df_branch_m3: pd.DataFrame,
+    df_branches: pd.DataFrame,
+    df_m3: pd.DataFrame,
     tot_freq_global: int,
     tot_tid_global: int,
     calc_method: str,
     slm_visit_map: dict,
 ):
+    if df_branches is None or df_branches.empty:
+        st.info(f"No branch performance data available for {kat_name} in {m3_str}.")
+        return
+
+    # Build ranked dropdown labels covering ALL active branches (Top 5 + beyond)
+    m3_short = m3_str[:3]
+    branch_options = []
+    branch_label_map = {}
+    branch_rank_map = {}
+
+    for rank_idx, r in enumerate(df_branches.itertuples(index=False), start=1):
+        cab = str(r.CABANG)
+        mom_sign = "+" if r.MoM > 0 else ("-" if r.MoM < 0 else "")
+        branch_options.append(cab)
+        branch_rank_map[cab] = rank_idx
+        branch_label_map[cab] = (
+            f"#{rank_idx}  {cab}  —  {int(r.M3):,} {m3_short} Incidents "
+            f"({mom_sign}{abs(r.MoM):.1f}% MoM)"
+        )
+
+    # Seamless Branch Switcher at top of modal (defaults to Rank #1)
+    sw_c1, sw_c2 = st.columns([1.45, 3.55], vertical_alignment="center", gap="small")
+    with sw_c1:
+        st.markdown(
+            f"<div class='modal-switch-lbl'>Select Branch ({len(branch_options)} Active):</div>",
+            unsafe_allow_html=True,
+        )
+    with sw_c2:
+        selected_branch = st.selectbox(
+            "Select Branch",
+            options=branch_options,
+            index=0,
+            format_func=lambda b: branch_label_map.get(b, b),
+            label_visibility="collapsed",
+            key=f"modal_branch_switch_{kat_name}_{m3_str}",
+        )
+
+    branch_row = df_branches[df_branches["CABANG"] == selected_branch].iloc[0]
+    branch_rank = branch_rank_map.get(selected_branch, 1)
+    df_branch_m3 = df_m3[df_m3["CABANG"] == selected_branch]
+
+    # Dynamic Navy Header Banner
     header_html = (
         f"<div class='modal-header-bar'>"
         f"<div>"
-        f"<div class='modal-branch-name'>{_esc(branch_name)} — {_esc(kat_name)} Detail</div>"
+        f"<div class='modal-branch-name'>{_esc(selected_branch)} — {_esc(kat_name)} Detail</div>"
         f"<div class='modal-branch-sub'>Review Period: {_esc(m3_str)} &nbsp;|&nbsp; Fleet Basis: {_esc(pop_label)}</div>"
         f"</div>"
+        f"<div class='modal-rank-badge'>Rank #{branch_rank} of {len(branch_options)}</div>"
         f"</div>"
     )
     st.markdown(header_html, unsafe_allow_html=True)
 
-    if df_branch_m3.empty:
-        st.info(f"No {kat_name} incidents recorded for {branch_name} in {m3_str}.")
-        return
-
+    # 5-Metric Executive KPI Strip (Always synchronized with Top 5 Table)
+    br_fleet = int(branch_row["TOTAL_ATM"])
     br_freq = compute_metric_value(df_branch_m3, calc_method)
     br_tid = compute_affected_units(df_branch_m3, calc_method)
     pct_freq = (br_freq / tot_freq_global * 100.0) if tot_freq_global > 0 else 0.0
     pct_tid = (br_tid / tot_tid_global * 100.0) if tot_tid_global > 0 else 0.0
-    mom_text = f"{abs(branch_row.MoM):.1f}% {branch_row.Arrow}"
+    mom_val = float(branch_row["MoM"])
+    mom_arrow = str(branch_row["Arrow"])
+    mom_color = str(branch_row["Color"])
+    mom_text = f"{abs(mom_val):.1f}% {mom_arrow}"
 
     kpi_strip_html = (
         f"<div class='modal-kpi-grid'>"
-        f"<div class='modal-kpi-card'><div class='modal-kpi-lbl'>Branch Fleet</div><div class='modal-kpi-val'>{branch_row.TOTAL_ATM}</div></div>"
-        f"<div class='modal-kpi-card'><div class='modal-kpi-lbl'>{_esc(m3_str[:3])} Incidents</div><div class='modal-kpi-val'>{br_freq:,}</div></div>"
+        f"<div class='modal-kpi-card'><div class='modal-kpi-lbl'>Branch Fleet</div><div class='modal-kpi-val'>{br_fleet}</div></div>"
+        f"<div class='modal-kpi-card'><div class='modal-kpi-lbl'>{_esc(m3_short)} Incidents</div><div class='modal-kpi-val'>{br_freq:,}</div></div>"
         f"<div class='modal-kpi-card'><div class='modal-kpi-lbl'>Affected ATMs</div><div class='modal-kpi-val'>{br_tid}</div></div>"
-        f"<div class='modal-kpi-card'><div class='modal-kpi-lbl'>Δ MoM</div><div class='modal-kpi-val' style='color:{branch_row.Color};'>{mom_text}</div></div>"
+        f"<div class='modal-kpi-card'><div class='modal-kpi-lbl'>Δ MoM</div><div class='modal-kpi-val' style='color:{mom_color};'>{mom_text}</div></div>"
         f"<div class='modal-kpi-card'><div class='modal-kpi-lbl'>Global Share</div><div class='modal-kpi-val' style='font-size:15px;'>{pct_freq:.1f}% Freq / {pct_tid:.1f}% Unit</div></div>"
         f"</div>"
     )
     st.markdown(kpi_strip_html, unsafe_allow_html=True)
+
+    if df_branch_m3.empty:
+        st.info(f"No {kat_name} incidents recorded for {selected_branch} in {m3_str}.")
+        return
 
     if "_IS_REAL_TID" in df_branch_m3.columns:
         df_real = df_branch_m3[df_branch_m3["_IS_REAL_TID"] & (df_branch_m3["TID"] != "")]
@@ -121,7 +168,8 @@ def show_branch_detail_modal(
         st.info("No active problem TIDs remaining for this branch in this period.")
         return
 
-    limit_key = f"modal_top_n_{kat_name}_{m3_str}_{branch_name}"
+    # Default Top 5 + Seamless Callback Switch to Top 10
+    limit_key = f"modal_top_n_{kat_name}_{m3_str}_{selected_branch}"
     if limit_key not in st.session_state or total_active_tids <= 5:
         st.session_state[limit_key] = 5
 
@@ -132,7 +180,7 @@ def show_branch_detail_modal(
     with h_col1:
         st.markdown(
             f"<div class='section-title' style='margin:0;'>"
-            f"<span>Top Problem Terminal IDs — {_esc(branch_name)} (Showing {len(top_tids)} of {total_active_tids} TIDs)</span>"
+            f"<span>Top Problem Terminal IDs — {_esc(selected_branch)} (Showing {len(top_tids)} of {total_active_tids} TIDs)</span>"
             f"</div>",
             unsafe_allow_html=True,
         )
@@ -252,7 +300,6 @@ def show_chronic_watchlist_modal(
     else:
         meta_per_tid = df_real.drop_duplicates(subset=["TID"]).set_index("TID")
 
-    # Build structured list for summary metrics + branch filter
     records = []
     for tid, freq in chronic_tids.items():
         br = str(meta_per_tid.at[tid, "CABANG"]) if tid in meta_per_tid.index else "-"
@@ -277,7 +324,6 @@ def show_chronic_watchlist_modal(
     )
     st.markdown(kpi_strip_html, unsafe_allow_html=True)
 
-    # Branch Filter bar inside modal
     unique_branches = sorted(df_ch["Branch"].unique().tolist())
     f_col1, f_col2 = st.columns([3.2, 1.8], vertical_alignment="center", gap="small")
     with f_col1:
