@@ -1,7 +1,7 @@
 # ==============================================================================
 # monthly_styles.py
-# Corporate BRI Styling: Executive Cockpit Home, SLM Risk Badges,
-# Branch Rate/ATM Highlight, Symmetrical Pills, & Discreet Ghost Button
+# Corporate BRI Styling: Balanced Executive Cockpit Home (Flush Equal-Height Cards),
+# SLM Risk Badges, Branch Rate/ATM Highlight, Symmetrical Pills, & Ghost Button
 # ==============================================================================
 
 import streamlit as st
@@ -34,12 +34,13 @@ def inject_custom_css():
         margin-bottom: -4px !important;
     }
 
-    /* --- COCKPIT WHITE CARD CONTAINERS (st.container(border=True)) --- */
+    /* --- COCKPIT WHITE CARD CONTAINERS (EQUAL-HEIGHT FLUSH ALIGNMENT) --- */
     div[data-testid="stVerticalBlockBorderWrapper"] {
         background-color: #FFFFFF !important;
         border: 1px solid #DCE3EC !important;
         border-radius: 8px !important;
         box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05) !important;
+        min-height: 336px !important;
     }
 
     /* --- CORPORATE BUTTONS (ACTIVE TAB = PRIMARY | INACTIVE = SECONDARY) --- */
@@ -567,11 +568,13 @@ def inject_custom_css():
         line-height: 1.5;
     }
 
-    /* --- EXECUTIVE COCKPIT HOME: KPI CARDS --- */
+    /* --- EXECUTIVE COCKPIT HOME: KPI CARDS (SYMMETRICAL BOTTOM SPACING) --- */
     .kpi-card {
         background-color: #FFFFFF;
         border-radius: 8px;
         padding: 16px 14px 12px 14px;
+        margin-top: 4px;
+        margin-bottom: 12px;
         text-align: center;
         box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
         border: 1px solid #DCE3EC;
@@ -657,10 +660,7 @@ def inject_custom_css():
         margin-top: 5px;
     }
 
-    /* --- EXECUTIVE COCKPIT HOME: MID ROW & BRAND SPOTLIGHT --- */
-    .home-spacer {
-        height: 8px;
-    }
+    /* --- EXECUTIVE COCKPIT HOME: MID ROW & INTENSITY SPOTLIGHTS --- */
     .cockpit-table {
         width: 100%;
         border-collapse: collapse;
@@ -703,22 +703,31 @@ def inject_custom_css():
         padding: 9px 11px;
         margin-top: 2px;
     }
-    .cockpit-hotspot-line {
-        margin-top: 7px;
-        padding-top: 6px;
+    .cockpit-insights-wrap {
+        margin-top: 8px;
+        padding-top: 7px;
         border-top: 1px dashed #CBD5E1;
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+    }
+    .cockpit-insight-row {
         font-size: 11px;
         color: #334155;
-        line-height: 1.4;
+        line-height: 1.35;
+    }
+    .insight-spot-item {
+        cursor: help;
+        white-space: nowrap;
     }
 
-    /* --- COMPACT EXECUTIVE FOOTER BAR (HOME) --- */
+    /* --- COMPACT EXECUTIVE FOOTER BAR (SYMMETRICAL TOP SPACING) --- */
     .exec-footer-bar {
         background: linear-gradient(90deg, #00234B 0%, #003D7A 68%, #00529B 100%);
         border-radius: 8px;
         border-left: 5px solid #F37021;
         padding: 13px 24px;
-        margin-top: 10px;
+        margin-top: 12px;
         display: flex;
         justify-content: space-between;
         align-items: center;
