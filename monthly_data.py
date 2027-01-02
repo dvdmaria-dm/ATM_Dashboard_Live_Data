@@ -1,7 +1,7 @@
 # ==============================================================================
 # monthly_data.py
 # gspread-First Data Engine, 3-Population Dynamic Fleet Engine (Branch & Brand),
-# TID Metadata, & Overlay-Aware Vectorized Analytics
+# ISO-Safe SLM Visit Loader, & Overlay-Aware Vectorized Analytics (with Rate/ATM)
 # ==============================================================================
 
 import urllib.parse
@@ -310,7 +310,7 @@ def load_tid_metadata() -> dict:
 # ==========================================
 @st.cache_data(ttl=3600, show_spinner=False)
 def load_slm_visit_map(max_visits: int = 3) -> dict:
-    """Loads SLM Visit Log via gspread-first so alphanumeric 'T02...' TIDs are preserved."""
+    """Loads SLM Visit Log via gspread-first with ISO dates for reliable stale-age checks."""
     if not SLM_SPREADSHEET_ID or "PASTE_ID" in SLM_SPREADSHEET_ID:
         return {}
 
@@ -334,8 +334,10 @@ def load_slm_visit_map(max_visits: int = 3) -> dict:
         if len(bucket) >= max_visits:
             continue
         tgl_str = row.TGL_DT.strftime("%d %b %Y") if pd.notna(row.TGL_DT) else row.TGL_RAW[:10]
+        tgl_iso = row.TGL_DT.strftime("%Y-%m-%d") if pd.notna(row.TGL_DT) else ""
         bucket.append({
             "tgl": tgl_str or "-",
+            "tgl_iso": tgl_iso,
             "action": row.ACTION or "-",
             "type": row.TYPE,
             "part": row.PART,
@@ -567,7 +569,7 @@ def build_branch_summary(
     branch_asset_map: dict,
     calc_method: str = "freq",
 ) -> pd.DataFrame:
-    """Vectorized branch performance summary (overlay-aware)."""
+    """Vectorized branch performance summary with Rate/ATM intensity metric."""
     if df_kat.empty:
         return pd.DataFrame()
 
@@ -592,6 +594,11 @@ def build_branch_summary(
     summary = summary[(summary["M1"] > 0) | (summary["M2"] > 0) | (summary["M3"] > 0)].copy()
     if summary.empty:
         return pd.DataFrame()
+
+    summary["RATE_ATM"] = [
+        round(r.M3 / r.TOTAL_ATM, 2) if r.TOTAL_ATM > 0 else 0.0
+        for r in summary.itertuples(index=False)
+    ]
 
     moms = [calculate_mom(r.M3, r.M2) for r in summary.itertuples(index=False)]
     summary["MoM"] = [x[0] for x in moms]
