@@ -1,10 +1,9 @@
 # ==============================================================================
 # monthly_views.py
 # Modular UI Renderers (100% English, Presentation-Sterile):
-#   - Auto Executive Highlight Strip
-#   - Machine Brand Composition Bar (Volume % + Incidents/ATM Ratio)
-#   - Top 5 Branches Table with Highlighted RATE/ATM Column
-#   - Symmetrical Triggers: 🔍 >3x Watchlist (Left) & 🔍 Inspect Branch (Right)
+#   - Home: Executive Cockpit (KPI Cards w/ Rate & Chronic + Split Trend/Focus + Footer)
+#   - Category Tabs: Key Takeaway Strip, Brand Mix (/ATM), Watchlist, Inspect Branch
+#   - Logistic Tab: Callback Sub-Tabs & Safe Wide Table Renderer
 # ==============================================================================
 
 import html
@@ -248,8 +247,89 @@ def _build_brand_bar_html(df_m3: pd.DataFrame, brand_asset_map: dict | None = No
     )
 
 
+def _build_home_brand_snapshot_html(df_m3: pd.DataFrame, brand_hotspots: list) -> str:
+    """Renders National Brand Volume Mix (all 4 categories) + apple-to-apple Peak Intensity callout."""
+    cat_keys = {cfg["exact_key"] for cfg in CATEGORIES.values()}
+    df_scope = df_m3[df_m3["KATEGORI_KEY"].isin(cat_keys)]
+
+    if "_IS_REAL_TID" in df_scope.columns:
+        df_real = df_scope[df_scope["_IS_REAL_TID"] & (df_scope["TID"] != "")]
+    else:
+        df_real = df_scope[df_scope["TID"] != ""]
+
+    if df_real.empty:
+        return ""
+
+    d = df_real.copy()
+    d["MERK_CLEAN"] = (
+        d["MERK"].fillna("OTHER").astype(str).str.strip().str.upper().replace({"": "OTHER", "-": "OTHER"})
+    )
+    if "_VAL" in d.columns:
+        vc = d.groupby("MERK_CLEAN")["_VAL"].sum()
+    else:
+        vc = d["MERK_CLEAN"].value_counts()
+
+    vc = vc[vc > 0].sort_values(ascending=False)
+    total = int(vc.sum())
+    if total <= 0:
+        return ""
+
+    brand_palette = {
+        "WINCOR": "#00529B",
+        "HYOSUNG": "#F37021",
+        "NCR": "#0D9488",
+        "DIEBOLD": "#6366F1",
+        "DN": "#0284C7",
+    }
+    fallback_colors = ["#64748B", "#94A3B8", "#475569"]
+
+    legend_items = []
+    segments = []
+    fb_idx = 0
+    for merk, cnt in vc.items():
+        pct = cnt / total * 100.0
+        color = brand_palette.get(merk)
+        if not color:
+            color = fallback_colors[fb_idx % len(fallback_colors)]
+            fb_idx += 1
+        legend_items.append(
+            f"<span class='brand-item'>"
+            f"<span class='brand-dot' style='background-color:{color};'></span>"
+            f"{_esc(merk)} <b>{pct:.1f}%</b> ({int(cnt):,})"
+            f"</span>"
+        )
+        segments.append(
+            f"<div class='brand-seg' style='width:{pct:.2f}%; background-color:{color};'></div>"
+        )
+
+    hotspot_html = ""
+    if brand_hotspots:
+        top_spots = sorted(brand_hotspots, key=lambda x: x["rate"], reverse=True)[:2]
+        spot_items = [
+            f"<b style='color:#B91C1C;'>{_esc(s['merk'])} {s['rate']:.2f}/ATM</b> "
+            f"<span style='color:#475569;'>({_esc(s['category'])})</span>"
+            for s in top_spots
+        ]
+        hotspot_html = (
+            f"<div class='cockpit-hotspot-line'>"
+            f"<b style='color:#002B5C;'>Peak Brand Intensity:</b> &nbsp;{' &nbsp;&middot;&nbsp; '.join(spot_items)}"
+            f"</div>"
+        )
+
+    return (
+        f"<div class='cockpit-brand-box'>"
+        f"<div class='brand-bar-top'>"
+        f"<span class='brand-bar-lbl'>National Brand Volume (All 4 Categories)</span>"
+        f"<div class='brand-legend'>{''.join(legend_items)}</div>"
+        f"</div>"
+        f"<div class='brand-track'>{''.join(segments)}</div>"
+        f"{hotspot_html}"
+        f"</div>"
+    )
+
+
 # ==========================================
-# 1. VIEW: HOME (EXECUTIVE SUMMARY)
+# 1. VIEW: HOME (OPTION 2 — EXECUTIVE COCKPIT)
 # ==========================================
 def render_home(df_master: pd.DataFrame, m1: pd.Period, m2: pd.Period, m3: pd.Period, asset_pops: dict):
     df_m1 = df_master[df_master["Periode"] == m1]
@@ -258,13 +338,19 @@ def render_home(df_master: pd.DataFrame, m1: pd.Period, m2: pd.Period, m3: pd.Pe
 
     cols = st.columns(4, gap="medium")
     trend_records = []
+    focus_rows = []
+    brand_hotspots = []
 
     for col, (kat_name, cfg) in zip(cols, CATEGORIES.items()):
         key = cfg["exact_key"]
         method = cfg["calc_method"]
         pop_info = asset_pops.get(cfg["pop_key"], {"total": 0, "by_branch": {}, "by_brand": {}})
         cat_fleet = int(pop_info["total"])
+        branch_map = pop_info.get("by_branch", {})
+        brand_map = pop_info.get("by_brand", {})
+        fleet_label = "All FLM Fleet (Non-ECP)" if cfg["pop_key"] == "out_flm" else cfg["pop_label"]
 
+        df_kat = df_master[df_master["KATEGORI_KEY"] == key]
         s1 = df_m1[df_m1["KATEGORI_KEY"] == key]
         s2 = df_m2[df_m2["KATEGORI_KEY"] == key]
         s3 = df_m3[df_m3["KATEGORI_KEY"] == key]
@@ -274,10 +360,64 @@ def render_home(df_master: pd.DataFrame, m1: pd.Period, m2: pd.Period, m3: pd.Pe
         v3 = compute_metric_value(s3, method)
 
         mom, mom_col, mom_arr = calculate_mom(v3, v2)
-        unit_m3 = compute_affected_units(s3, method)
+        _, _, t3_m3, unit_m3 = compute_tiering(s3, method)
         pct_fleet = (unit_m3 / cat_fleet * 100.0) if cat_fleet > 0 else 0.0
+        rate_atm = (v3 / cat_fleet) if cat_fleet > 0 else 0.0
+
+        chronic_cls = "kpi-chip-chronic" if t3_m3 > 0 else "kpi-chip-ok"
+        chronic_txt = f"&gt;3x: {t3_m3} ATMs"
 
         trend_records.append({"Category": kat_name, "M1": v1, "M2": v2, "M3": v3})
+
+        # Compute Top #1 Branch for Executive Focus Panel
+        df_br = build_branch_summary(df_kat, m1, m2, m3, branch_map, method)
+        if not df_br.empty and int(df_br.iloc[0]["M3"]) > 0:
+            top_r = df_br.iloc[0]
+            br_m3 = int(top_r["M3"])
+            br_fleet = int(top_r["TOTAL_ATM"])
+            br_rate = (br_m3 / br_fleet) if br_fleet > 0 else 0.0
+            br_share = (br_m3 / v3 * 100.0) if v3 > 0 else 0.0
+            focus_rows.append({
+                "category": kat_name,
+                "branch": str(top_r["CABANG"]),
+                "m3": br_m3,
+                "share": br_share,
+                "rate": br_rate,
+                "has_fleet": br_fleet > 0,
+                "mom": float(top_r["MoM"]),
+                "color": str(top_r["Color"]),
+                "arrow": str(top_r["Arrow"]),
+            })
+        else:
+            focus_rows.append({
+                "category": kat_name,
+                "branch": "-",
+                "m3": 0,
+                "share": 0.0,
+                "rate": 0.0,
+                "has_fleet": False,
+                "mom": 0.0,
+                "color": COLORS["slate"],
+                "arrow": "-",
+            })
+
+        # Apple-to-apple Peak Brand Rate/ATM tracker for this category
+        if not s3.empty and brand_map:
+            s3_real = s3[s3["_IS_REAL_TID"] & (s3["TID"] != "")] if "_IS_REAL_TID" in s3.columns else s3[s3["TID"] != ""]
+            if not s3_real.empty:
+                m_ser = s3_real["MERK"].fillna("OTHER").astype(str).str.strip().str.upper().replace({"": "OTHER", "-": "OTHER"})
+                if "_VAL" in s3_real.columns:
+                    b_vc = s3_real.groupby(m_ser)["_VAL"].sum()
+                else:
+                    b_vc = m_ser.value_counts()
+                for mk, mk_cnt in b_vc.items():
+                    mk_fleet = int(brand_map.get(mk, 0))
+                    if mk_fleet > 0 and mk_cnt > 0:
+                        brand_hotspots.append({
+                            "category": kat_name,
+                            "merk": mk,
+                            "rate": float(mk_cnt) / mk_fleet,
+                        })
 
         with col:
             kpi_html = (
@@ -285,67 +425,135 @@ def render_home(df_master: pd.DataFrame, m1: pd.Period, m2: pd.Period, m3: pd.Pe
                 f"<div class='kpi-title'>{_esc(kat_name)} Incidents</div>"
                 f"<div class='kpi-val'>{v3:,}</div>"
                 f"<div class='kpi-mom' style='color:{mom_col};'>{mom_arr} {abs(mom):.1f}% vs {m2.strftime('%b')}</div>"
-                f"<div class='kpi-sub'>{unit_m3} Affected ATMs ({pct_fleet:.1f}% of {cat_fleet} Fleet)</div>"
-                f"<div class='kpi-fleet-tag'>{_esc(cfg['pop_label'])}</div>"
+                f"<div class='kpi-sub'>{unit_m3} Affected ATMs ({pct_fleet:.1f}% of {cat_fleet})</div>"
+                f"<div class='kpi-metrics-strip'>"
+                f"<span class='kpi-chip-rate'>{rate_atm:.2f} / ATM</span>"
+                f"<span class='{chronic_cls}'>{chronic_txt}</span>"
+                f"</div>"
+                f"<div class='kpi-fleet-tag'>{_esc(fleet_label)}</div>"
                 f"</div>"
             )
             st.markdown(kpi_html, unsafe_allow_html=True)
 
-    st.markdown(
-        f"<div class='section-title'><span>3-Month Incident Trend ({m1.strftime('%b')} – {m3.strftime('%b %Y')})</span></div>",
-        unsafe_allow_html=True,
-    )
-    df_trend = pd.DataFrame(trend_records)
-    fig = go.Figure()
-    bar_specs = [
-        ("M1", m1.strftime("%B %Y"), "#94A3B8"),
-        ("M2", m2.strftime("%B %Y"), "#00529B"),
-        ("M3", m3.strftime("%B %Y"), "#F37021"),
-    ]
-    for col_key, label, color in bar_specs:
-        fig.add_trace(go.Bar(
-            name=label,
-            x=df_trend["Category"],
-            y=df_trend[col_key],
-            text=df_trend[col_key],
-            textposition="outside",
-            textfont=dict(size=12, color="#0F172A", family="Segoe UI"),
-            marker_color=color,
-        ))
+    # Breathing room spacer between Row 1 (KPIs) and Row 2 (Executive Cockpit)
+    st.markdown("<div class='home-spacer'></div>", unsafe_allow_html=True)
 
-    max_y = max(df_trend[["M1", "M2", "M3"]].max().max(), 10)
-    fig.update_layout(
-        barmode="group",
-        height=265,
-        margin=dict(l=15, r=15, t=28, b=10),
-        plot_bgcolor="white",
-        paper_bgcolor="white",
-        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="center", x=0.5),
-        yaxis=dict(showgrid=True, gridcolor="#EDF2F7", range=[0, max_y * 1.22]),
-        xaxis=dict(tickfont=dict(size=12, color="#002B5C")),
-    )
-    st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
+    # --- ROW 2: SPLIT EXECUTIVE COCKPIT (58% LEFT CHART : 42% RIGHT FOCUS) ---
+    col_chart, col_focus = st.columns([1.35, 1.0], gap="medium")
 
+    with col_chart:
+        with st.container(border=True):
+            st.markdown(
+                f"<div class='section-title'>"
+                f"<span>3-Month Incident Trend</span>"
+                f"<span class='pop-pill'>{m1.strftime('%b')} – {m3.strftime('%b %Y')}</span>"
+                f"</div>",
+                unsafe_allow_html=True,
+            )
+            df_trend = pd.DataFrame(trend_records)
+            fig = go.Figure()
+            bar_specs = [
+                ("M1", m1.strftime("%B %Y"), "#94A3B8"),
+                ("M2", m2.strftime("%B %Y"), "#00529B"),
+                ("M3", m3.strftime("%B %Y"), "#F37021"),
+            ]
+            for col_key, label, color in bar_specs:
+                fig.add_trace(go.Bar(
+                    name=label,
+                    x=df_trend["Category"],
+                    y=df_trend[col_key],
+                    text=df_trend[col_key],
+                    textposition="outside",
+                    textfont=dict(size=11.5, color="#0F172A", family="Segoe UI"),
+                    marker_color=color,
+                ))
+
+            max_y = max(df_trend[["M1", "M2", "M3"]].max().max(), 10)
+            fig.update_layout(
+                barmode="group",
+                height=282,
+                margin=dict(l=10, r=10, t=28, b=8),
+                plot_bgcolor="white",
+                paper_bgcolor="white",
+                legend=dict(orientation="h", yanchor="bottom", y=1.03, xanchor="center", x=0.5, font=dict(size=11)),
+                yaxis=dict(showgrid=True, gridcolor="#EDF2F7", range=[0, max_y * 1.22], tickfont=dict(size=11)),
+                xaxis=dict(tickfont=dict(size=11.5, color="#002B5C")),
+            )
+            st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
+
+    with col_focus:
+        with st.container(border=True):
+            st.markdown(
+                f"<div class='section-title'>"
+                f"<span>Executive Focus — {m3.strftime('%B %Y')}</span>"
+                f"<span class='pop-pill'>Top Branch / Category</span>"
+                f"</div>",
+                unsafe_allow_html=True,
+            )
+
+            max_focus_rate = max((r["rate"] for r in focus_rows if r["has_fleet"]), default=0.0)
+            focus_trs = []
+            for r in focus_rows:
+                if r["has_fleet"] and r["m3"] > 0:
+                    r_cls = "rate-high" if (max_focus_rate > 0 and r["rate"] == max_focus_rate) else "rate-normal"
+                    rate_html = f"<span class='{r_cls}'>{r['rate']:.2f}</span>"
+                else:
+                    rate_html = "-"
+
+                m3_cell = (
+                    f"<b>{r['m3']:,}</b> <span class='share-sub'>({r['share']:.0f}%)</span>"
+                    if r["m3"] > 0 else "-"
+                )
+                mom_cell = f"{abs(r['mom']):.1f}% {r['arrow']}" if r["arrow"] != "-" else "-"
+
+                focus_trs.append(
+                    f"<tr>"
+                    f"<td style='text-align:left; padding-left:9px; font-weight:700; color:#334155;'>{_esc(r['category'])}</td>"
+                    f"<td style='text-align:left; padding-left:8px; font-weight:800; color:#002B5C;'>{_esc(r['branch'])}</td>"
+                    f"<td>{m3_cell}</td>"
+                    f"<td>{rate_html}</td>"
+                    f"<td style='color:{r['color']}; font-weight:700;'>{mom_cell}</td>"
+                    f"</tr>"
+                )
+
+            focus_table_html = (
+                f"<table class='cockpit-table'>"
+                f"<tr>"
+                f"<th style='width:22%;'>CATEGORY</th>"
+                f"<th style='width:25%;'>TOP BRANCH</th>"
+                f"<th style='width:21%;'>{m3.strftime('%b').upper()}</th>"
+                f"<th style='width:14%;'>RATE</th>"
+                f"<th style='width:18%;'>Δ MoM</th>"
+                f"</tr>"
+                f"{''.join(focus_trs)}"
+                f"</table>"
+            )
+            st.markdown(focus_table_html, unsafe_allow_html=True)
+
+            brand_snapshot_html = _build_home_brand_snapshot_html(df_m3, brand_hotspots)
+            if brand_snapshot_html:
+                st.markdown(brand_snapshot_html, unsafe_allow_html=True)
+
+    # --- ROW 3: COMPACT EXECUTIVE FOOTER BAR ---
     today_str = datetime.now().strftime("%A, %d %B %Y")
     fleet_ec = asset_pops["elastic_complain"]["total"]
     fleet_df = asset_pops["df_repeat"]["total"]
     fleet_out = asset_pops["out_flm"]["total"]
 
-    banner_html = (
-        f"<div class='exec-banner'>"
-        f"<div class='exec-left'>"
-        f"<div class='exec-title'>MONTHLY ATM PERFORMANCE REVIEW</div>"
-        f"<div class='exec-sub'>ATM MONITORING & COMMAND CENTER DIVISION — PT KELOLA JASA ARTHA</div>"
-        f"<div class='exec-meta'>"
-        f"Review Period: <b>{m3.strftime('%B %Y')}</b> &nbsp;|&nbsp; Report Date: {today_str}<br>"
-        f"Active Fleet Basis — Non-Warranty CRO: <b>{fleet_ec}</b> &nbsp;|&nbsp; "
-        f"Non-Warranty CRO (Non-ECP): <b>{fleet_df}</b> &nbsp;|&nbsp; "
-        f"All FLM Fleet: <b>{fleet_out}</b>"
-        f"</div></div>"
-        f"<div class='exec-logo'><img src='{BRI_LOGO_URL}' alt='BRI Logo'></div>"
+    footer_html = (
+        f"<div class='exec-footer-bar'>"
+        f"<div>"
+        f"<div class='exec-footer-title'>MONTHLY ATM PERFORMANCE REVIEW &nbsp;&mdash;&nbsp; {m3.strftime('%B %Y').upper()}</div>"
+        f"<div class='exec-footer-meta'>"
+        f"Active Fleet Basis: <b>Non-Warranty CRO: {fleet_ec}</b> &nbsp;&middot;&nbsp; "
+        f"<b>Non-Warranty CRO (Non-ECP): {fleet_df}</b> &nbsp;&middot;&nbsp; "
+        f"<b>All FLM (Non-ECP): {fleet_out}</b> &nbsp;|&nbsp; Report Date: {today_str}"
+        f"</div>"
+        f"</div>"
+        f"<div class='exec-footer-logo'><img src='{BRI_LOGO_URL}' alt='BRI Logo'></div>"
         f"</div>"
     )
-    st.markdown(banner_html, unsafe_allow_html=True)
+    st.markdown(footer_html, unsafe_allow_html=True)
 
 
 # ==========================================
@@ -363,7 +571,7 @@ def render_category_dashboard(
     cfg = CATEGORIES[kat_name]
     exact_key = cfg["exact_key"]
     calc_method = cfg["calc_method"]
-    pop_label = cfg["pop_label"]
+    pop_label = "All FLM Fleet (Non-ECP)" if cfg["pop_key"] == "out_flm" else cfg["pop_label"]
     pop_info = asset_pops.get(cfg["pop_key"], {"total": 0, "by_branch": {}, "by_brand": {}})
     total_fleet = int(pop_info["total"])
     branch_asset_map = pop_info.get("by_branch", {})
@@ -627,7 +835,6 @@ def render_category_dashboard(
             )
             st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
 
-            # Compute Rate/ATM per branch and identify highest intensity branch among Top 5
             top5_rates = [
                 (r.M3 / r.TOTAL_ATM) if r.TOTAL_ATM > 0 else 0.0
                 for r in df_top5.itertuples(index=False)
