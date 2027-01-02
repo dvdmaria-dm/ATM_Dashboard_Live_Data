@@ -1,7 +1,7 @@
 # ==============================================================================
 # monthly_styles.py
-# Corporate BRI Styling: Symmetrical Watchlist & Inspect Branch Pills,
-# Clean Key Takeaway Spacing, Brand Ratio Highlight, & Discreet Ghost Button
+# Corporate BRI Styling: SLM Stale/Pending Alert Badges, Branch Rate/ATM Highlight,
+# Symmetrical Pills, & Compact Modal Controls
 # ==============================================================================
 
 import streamlit as st
@@ -137,6 +137,16 @@ def inject_custom_css():
     }
     div[class*="st-key-inspect_branch_btn_"] button:hover p {
         color: #FFFFFF !important;
+    }
+
+    /* --- COMPACT MODAL TOP 5 / TOP 10 BUTTONS --- */
+    div[class*="st-key-modal_top_n_"] button {
+        min-height: 28px !important;
+        padding: 2px 8px !important;
+        font-size: 11.5px !important;
+    }
+    div[class*="st-key-modal_top_n_"] button p {
+        font-size: 11.5px !important;
     }
 
     /* --- DISCREET GHOST TRIGGER BUTTON (INVISIBLE TO AUDIENCE UNTIL HOVERED) --- */
@@ -330,6 +340,17 @@ def inject_custom_css():
         background-color: #EDF2F7 !important;
         font-weight: 700;
     }
+    .rate-high {
+        color: #B91C1C;
+        font-weight: 800;
+        background-color: #FEF2F2;
+        padding: 1px 6px;
+        border-radius: 4px;
+    }
+    .rate-normal {
+        color: #334155;
+        font-weight: 600;
+    }
 
     /* --- COMPACT TABLE (CASSETTE, THERMAL, PM) --- */
     .bri-table-compact {
@@ -422,7 +443,7 @@ def inject_custom_css():
         border: 1px solid #DCE3EC;
         border-top: 3px solid #002B5C;
         border-radius: 6px;
-        padding: 10px 8px;
+        padding: 9px 8px;
         text-align: center;
     }
     .modal-kpi-lbl {
@@ -436,7 +457,14 @@ def inject_custom_css():
         font-size: 18px;
         font-weight: 800;
         color: #0F172A;
-        margin-top: 3px;
+        margin-top: 2px;
+        line-height: 1.2;
+    }
+    .modal-kpi-sub {
+        font-size: 10.5px;
+        font-weight: 700;
+        color: #00529B;
+        margin-top: 2px;
     }
     .badge-merk {
         display: inline-block;
@@ -467,6 +495,36 @@ def inject_custom_css():
         padding: 1px 6px;
         border-radius: 4px;
         margin-right: 5px;
+    }
+
+    /* --- AUTO SLM ALERT BADGES (STALE >30D & PENDING PART) --- */
+    .slm-flags-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 5px;
+        margin-bottom: 5px;
+    }
+    .badge-alert-stale {
+        display: inline-block;
+        background-color: #FEE2E2;
+        color: #B91C1C;
+        border: 1px solid #FCA5A5;
+        font-size: 9.8px;
+        font-weight: 800;
+        padding: 1px 7px;
+        border-radius: 4px;
+        letter-spacing: 0.3px;
+    }
+    .badge-alert-pending {
+        display: inline-block;
+        background-color: #FFEDD5;
+        color: #C2410C;
+        border: 1px solid #FDBA74;
+        font-size: 9.8px;
+        font-weight: 800;
+        padding: 1px 7px;
+        border-radius: 4px;
+        letter-spacing: 0.3px;
     }
     .slm-entry {
         padding: 4px 6px;
