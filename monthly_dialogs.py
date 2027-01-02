@@ -1,7 +1,8 @@
 # ==============================================================================
 # monthly_dialogs.py
-# Executive Pop-up Modal (@st.dialog) for Branch Deep-Dive TID & SLM Inspection
-# Default Top 5 TIDs + Seamless Callback Switch to Top 10 TIDs
+# Executive Pop-up Modals (@st.dialog):
+#   1. Branch Performance Deep-Dive (Default Top 5 + Switch to Top 10)
+#   2. National Chronic ATM Watchlist (> 3 Incidents) with Live Branch Filter
 # ==============================================================================
 
 import html
@@ -20,6 +21,39 @@ def _set_modal_limit(state_key: str, limit_val: int):
     st.session_state[state_key] = limit_val
 
 
+def _format_slm_cell(tid: str, slm_visit_map: dict) -> str:
+    visits = slm_visit_map.get(tid, [])[:2]
+    if not visits:
+        return "<span style='color:#94A3B8; font-size:11px;'>No SLM visit recorded</span>"
+    parts = []
+    for v in visits:
+        v_type = v.get("type", "")
+        badge = ""
+        if v_type:
+            cls = "badge-slm-replace" if "replace" in v_type.lower() else "badge-slm-repair"
+            badge = f"<span class='{cls}'>{_esc(v_type)}</span>"
+        part_line = f"<div class='slm-part'>Part: {_esc(v['part'])}</div>" if v.get("part") else ""
+        parts.append(
+            f"<div class='slm-entry'>"
+            f"{badge}<b>{_esc(v['tgl'])}</b> — {_esc(v['action'])}"
+            f"{part_line}"
+            f"</div>"
+        )
+    return "".join(parts)
+
+
+def _format_detail_cell(df_real: pd.DataFrame, tid: str) -> str:
+    details = df_real.loc[df_real["TID"] == tid, "DETAIL_PROBLEM"]
+    details = details[(details != "") & (details != "-")]
+    if details.empty:
+        return "<span style='color:#94A3B8;'>-</span>"
+    top_dets = details.value_counts().head(2)
+    return "<br>".join([f"• {_esc(k)} ({v}x)" for k, v in top_dets.items()])
+
+
+# ==========================================
+# 1. BRANCH PERFORMANCE DEEP-DIVE MODAL
+# ==========================================
 @st.dialog("Branch Performance Deep-Dive", width="large")
 def show_branch_detail_modal(
     branch_name: str,
@@ -47,7 +81,6 @@ def show_branch_detail_modal(
         st.info(f"No {kat_name} incidents recorded for {branch_name} in {m3_str}.")
         return
 
-    # Branch KPI Calculations (Matches Top 5 Table 100%)
     br_freq = compute_metric_value(df_branch_m3, calc_method)
     br_tid = compute_affected_units(df_branch_m3, calc_method)
     pct_freq = (br_freq / tot_freq_global * 100.0) if tot_freq_global > 0 else 0.0
@@ -65,7 +98,6 @@ def show_branch_detail_modal(
     )
     st.markdown(kpi_strip_html, unsafe_allow_html=True)
 
-    # Filter real TIDs only for TID breakdown (excludes branch-level overlay rows)
     if "_IS_REAL_TID" in df_branch_m3.columns:
         df_real = df_branch_m3[df_branch_m3["_IS_REAL_TID"] & (df_branch_m3["TID"] != "")]
     else:
@@ -89,7 +121,6 @@ def show_branch_detail_modal(
         st.info("No active problem TIDs remaining for this branch in this period.")
         return
 
-    # Default Top 5 + Seamless Switch to Top 10 (Scoped per Branch/Category/Period)
     limit_key = f"modal_top_n_{kat_name}_{m3_str}_{branch_name}"
     if limit_key not in st.session_state or total_active_tids <= 5:
         st.session_state[limit_key] = 5
@@ -134,34 +165,8 @@ def show_branch_detail_modal(
     for rank, (tid, freq) in enumerate(top_tids.items(), start=1):
         lok = str(meta_per_tid.at[tid, "LOKASI"]) if tid in meta_per_tid.index else "-"
         merk = str(meta_per_tid.at[tid, "MERK"]) if tid in meta_per_tid.index else "-"
-
-        details = df_real.loc[df_real["TID"] == tid, "DETAIL_PROBLEM"]
-        details = details[(details != "") & (details != "-")]
-        if not details.empty:
-            top_dets = details.value_counts().head(2)
-            det_html = "<br>".join([f"• {_esc(k)} ({v}x)" for k, v in top_dets.items()])
-        else:
-            det_html = "<span style='color:#94A3B8;'>-</span>"
-
-        visits = slm_visit_map.get(tid, [])[:2]
-        if visits:
-            slm_parts = []
-            for v in visits:
-                v_type = v.get("type", "")
-                badge = ""
-                if v_type:
-                    cls = "badge-slm-replace" if "replace" in v_type.lower() else "badge-slm-repair"
-                    badge = f"<span class='{cls}'>{_esc(v_type)}</span>"
-                part_line = f"<div class='slm-part'>Part: {_esc(v['part'])}</div>" if v.get("part") else ""
-                slm_parts.append(
-                    f"<div class='slm-entry'>"
-                    f"{badge}<b>{_esc(v['tgl'])}</b> — {_esc(v['action'])}"
-                    f"{part_line}"
-                    f"</div>"
-                )
-            slm_html = "".join(slm_parts)
-        else:
-            slm_html = "<span style='color:#94A3B8; font-size:11px;'>No SLM visit recorded</span>"
+        det_html = _format_detail_cell(df_real, tid)
+        slm_html = _format_slm_cell(tid, slm_visit_map)
 
         rows_html.append(
             f"<tr>"
@@ -192,3 +197,138 @@ def show_branch_detail_modal(
         f"</div>"
     )
     st.markdown(modal_table_html, unsafe_allow_html=True)
+
+
+# ==========================================
+# 2. NATIONAL CHRONIC ATM WATCHLIST (> 3x) MODAL
+# ==========================================
+@st.dialog("National Chronic ATM Watchlist (> 3 Incidents)", width="large")
+def show_chronic_watchlist_modal(
+    kat_name: str,
+    pop_label: str,
+    m3_str: str,
+    df_m3: pd.DataFrame,
+    tot_freq_global: int,
+    calc_method: str,
+    slm_visit_map: dict,
+):
+    header_html = (
+        f"<div class='modal-header-bar modal-header-chronic'>"
+        f"<div>"
+        f"<div class='modal-branch-name'>{_esc(kat_name)} — Chronic Watchlist (&gt; 3 Incidents)</div>"
+        f"<div class='modal-branch-sub'>Review Period: {_esc(m3_str)} &nbsp;|&nbsp; Priority Escalation List &nbsp;|&nbsp; Fleet Basis: {_esc(pop_label)}</div>"
+        f"</div>"
+        f"</div>"
+    )
+    st.markdown(header_html, unsafe_allow_html=True)
+
+    if df_m3.empty:
+        st.info(f"No chronic (>3x) {kat_name} ATMs recorded in {m3_str}.")
+        return
+
+    if "_IS_REAL_TID" in df_m3.columns:
+        df_real = df_m3[df_m3["_IS_REAL_TID"] & (df_m3["TID"] != "")]
+    else:
+        df_real = df_m3[df_m3["TID"] != ""]
+
+    if df_real.empty:
+        st.info(f"No chronic (>3x) {kat_name} ATMs recorded in {m3_str}.")
+        return
+
+    if "_VAL" in df_real.columns:
+        vc = df_real.groupby("TID")["_VAL"].sum()
+    elif calc_method == "complain":
+        vc = df_real.groupby("TID")["JUMLAH_COMPLAIN"].sum()
+    else:
+        vc = df_real["TID"].value_counts()
+
+    chronic_tids = vc[vc > 3].sort_values(ascending=False)
+    if chronic_tids.empty:
+        st.success(f"Zero chronic (>3x) {kat_name} ATMs in {m3_str}!")
+        return
+
+    if "_IS_V2" in df_real.columns:
+        meta_per_tid = df_real.sort_values("_IS_V2", ascending=False).drop_duplicates(subset=["TID"]).set_index("TID")
+    else:
+        meta_per_tid = df_real.drop_duplicates(subset=["TID"]).set_index("TID")
+
+    # Build structured list for summary metrics + branch filter
+    records = []
+    for tid, freq in chronic_tids.items():
+        br = str(meta_per_tid.at[tid, "CABANG"]) if tid in meta_per_tid.index else "-"
+        lok = str(meta_per_tid.at[tid, "LOKASI"]) if tid in meta_per_tid.index else "-"
+        merk = str(meta_per_tid.at[tid, "MERK"]) if tid in meta_per_tid.index else "-"
+        records.append({"TID": tid, "Branch": br, "Location": lok, "Brand": merk, "Freq": int(freq)})
+
+    df_ch = pd.DataFrame(records)
+    total_units = len(df_ch)
+    total_ch_inc = int(df_ch["Freq"].sum())
+    pct_of_global = (total_ch_inc / tot_freq_global * 100.0) if tot_freq_global > 0 else 0.0
+    top_br_counts = df_ch["Branch"].value_counts()
+    top_br_label = f"{top_br_counts.index[0]} ({top_br_counts.iloc[0]})" if not top_br_counts.empty else "-"
+
+    kpi_strip_html = (
+        f"<div class='modal-kpi-grid-4'>"
+        f"<div class='modal-kpi-card' style='border-top-color:#DC2626;'><div class='modal-kpi-lbl'>Chronic ATMs (&gt;3x)</div><div class='modal-kpi-val' style='color:#DC2626;'>{total_units}</div></div>"
+        f"<div class='modal-kpi-card'><div class='modal-kpi-lbl'>Chronic Incidents</div><div class='modal-kpi-val'>{total_ch_inc:,}</div></div>"
+        f"<div class='modal-kpi-card'><div class='modal-kpi-lbl'>Share of Total {_esc(kat_name)}</div><div class='modal-kpi-val'>{pct_of_global:.1f}%</div></div>"
+        f"<div class='modal-kpi-card'><div class='modal-kpi-lbl'>Most Impacted Branch</div><div class='modal-kpi-val' style='font-size:15px;'>{_esc(top_br_label)}</div></div>"
+        f"</div>"
+    )
+    st.markdown(kpi_strip_html, unsafe_allow_html=True)
+
+    # Branch Filter bar inside modal
+    unique_branches = sorted(df_ch["Branch"].unique().tolist())
+    f_col1, f_col2 = st.columns([3.2, 1.8], vertical_alignment="center", gap="small")
+    with f_col1:
+        st.markdown(
+            f"<div class='section-title' style='margin:0;'>"
+            f"<span>Priority Escalation Units — Sorted by Highest Frequency</span>"
+            f"</div>",
+            unsafe_allow_html=True,
+        )
+    with f_col2:
+        branch_filter = st.selectbox(
+            "Filter Branch",
+            options=["All Branches"] + unique_branches,
+            label_visibility="collapsed",
+            key=f"chronic_br_filter_{kat_name}_{m3_str}",
+        )
+
+    df_view = df_ch if branch_filter == "All Branches" else df_ch[df_ch["Branch"] == branch_filter]
+
+    rows_html = []
+    for rank, row in enumerate(df_view.itertuples(index=False), start=1):
+        det_html = _format_detail_cell(df_real, row.TID)
+        slm_html = _format_slm_cell(row.TID, slm_visit_map)
+        rows_html.append(
+            f"<tr>"
+            f"<td style='width:4%; font-weight:700;'>{rank}</td>"
+            f"<td style='width:12%; text-align:left; padding-left:8px;'>"
+            f"<b style='color:#002B5C;'>{_esc(row.TID)}</b><br><span class='badge-merk'>{_esc(row.Brand)}</span>"
+            f"</td>"
+            f"<td style='width:12%; font-weight:700; color:#002B5C;'>{_esc(row.Branch)}</td>"
+            f"<td style='width:20%; text-align:left; padding-left:8px;'>{_esc(row.Location)}</td>"
+            f"<td style='width:7%; color:{COLORS['red']}; font-weight:800; font-size:13px;'>{row.Freq}x</td>"
+            f"<td style='width:16%; text-align:left; font-size:11px;'>{det_html}</td>"
+            f"<td style='width:29%; text-align:left;'>{slm_html}</td>"
+            f"</tr>"
+        )
+
+    table_html = (
+        f"<div class='table-scroll-wrap'>"
+        f"<table class='bri-table'>"
+        f"<tr>"
+        f"<th>#</th>"
+        f"<th>TID & Brand</th>"
+        f"<th>Branch</th>"
+        f"<th>Location</th>"
+        f"<th>Freq</th>"
+        f"<th>Problem Detail</th>"
+        f"<th>Latest SLM Visit History</th>"
+        f"</tr>"
+        f"{''.join(rows_html)}"
+        f"</table>"
+        f"</div>"
+    )
+    st.markdown(table_html, unsafe_allow_html=True)
