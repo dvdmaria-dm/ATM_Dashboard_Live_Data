@@ -1,11 +1,12 @@
 # ==============================================================================
 # monthly_export.py
 # Executive Excel Pack Generator (.xlsx) — Corporate BRI Styling
-# Generates 3 Sheets: Executive_Summary, Branch_Performance, Chronic_Watchlist_GT3x
-# Synchronized with Manual Adjustments, SLM Visit History, & Brand Ratios (/ATM)
+# Generates 3 Sheets: Executive_Summary, Branch_Performance (with Rate/ATM),
+# & Chronic_Watchlist_GT3x (with Automatic SLM Alert Flags)
 # ==============================================================================
 
 import io
+import re
 from datetime import datetime
 import pandas as pd
 
@@ -17,6 +18,9 @@ from monthly_data import (
     compute_tiering,
     get_latest_input,
 )
+
+PENDING_PART_RE = re.compile(r"(pending|indent|tunggu\s*part|menunggu\s*part)", re.IGNORECASE)
+STALE_SLM_DAYS = 30
 
 
 def _brand_split_text(df_m3: pd.DataFrame, brand_asset_map: dict | None = None) -> str:
@@ -55,6 +59,33 @@ def _brand_split_text(df_m3: pd.DataFrame, brand_asset_map: dict | None = None) 
     return " | ".join(parts)
 
 
+def _compute_slm_alert_text(visits: list, ref_date: pd.Timestamp) -> str:
+    if not visits:
+        return "NO SLM VISIT"
+
+    latest = visits[0]
+    flags = []
+
+    raw_iso = latest.get("tgl_iso", "")
+    dt = pd.to_datetime(raw_iso, errors="coerce") if raw_iso else pd.NaT
+    if pd.isna(dt):
+        raw_tgl = latest.get("tgl", "")
+        if raw_tgl and raw_tgl != "-":
+            dt = pd.to_datetime(raw_tgl, format="%d %b %Y", errors="coerce")
+            if pd.isna(dt):
+                dt = pd.to_datetime(raw_tgl, errors="coerce")
+    if pd.notna(dt):
+        age_days = int((ref_date - dt.normalize()).days)
+        if age_days > STALE_SLM_DAYS:
+            flags.append(f"STALE SLM ({age_days}d)")
+
+    latest_text = f"{latest.get('action', '')} {latest.get('part', '')}"
+    if PENDING_PART_RE.search(latest_text):
+        flags.append("PENDING PART")
+
+    return " | ".join(flags) if flags else "OK"
+
+
 def build_monthly_excel_pack(
     df_master: pd.DataFrame,
     m1: pd.Period,
@@ -86,6 +117,7 @@ def build_monthly_excel_pack(
     body_font = Font(name="Calibri", size=10, color="1E293B")
     bold_font = Font(name="Calibri", size=10, bold=True, color="0F172A")
     red_font = Font(name="Calibri", size=10, bold=True, color="DC2626")
+    orange_font = Font(name="Calibri", size=10, bold=True, color="C2410C")
     green_font = Font(name="Calibri", size=10, bold=True, color="059669")
 
     thin_side = Side(style="thin", color="CBD5E1")
@@ -132,6 +164,7 @@ def build_monthly_excel_pack(
 
     m1_lbl, m2_lbl, m3_lbl = m1.strftime("%b %Y"), m2.strftime("%b %Y"), m3.strftime("%b %Y")
     gen_ts = datetime.now().strftime("%d %b %Y %H:%M WIB")
+    ref_date = min(pd.Timestamp.now().normalize(), m3.end_time.normalize())
 
     # ==========================================================================
     # SHEET 1: EXECUTIVE SUMMARY
@@ -219,7 +252,7 @@ def build_monthly_excel_pack(
     _autofit(ws1, max_width=58)
 
     # ==========================================================================
-    # SHEET 2: BRANCH PERFORMANCE (ALL 4 CATEGORIES)
+    # SHEET 2: BRANCH PERFORMANCE (ALL 4 CATEGORIES + RATE/ATM)
     # ==========================================================================
     ws2 = wb.create_sheet(title="Branch_Performance")
     ws2["A1"] = f"BRANCH PERFORMANCE BREAKDOWN — {m3_str.upper()}"
@@ -229,7 +262,7 @@ def build_monthly_excel_pack(
 
     br_headers = [
         "Category", "Rank", "Branch", "Branch Fleet",
-        m1_lbl, m2_lbl, m3_lbl, "Δ MoM", f"{m3.strftime('%b')} Global Share",
+        m1_lbl, m2_lbl, m3_lbl, "Rate/ATM", "Δ MoM", f"{m3.strftime('%b')} Global Share",
     ]
     for idx, h in enumerate(br_headers, start=1):
         ws2.cell(row=4, column=idx, value=h)
@@ -248,24 +281,25 @@ def build_monthly_excel_pack(
         tot_m3_cat = compute_metric_value(df_kat[df_kat["Periode"] == m3], method)
         for rank_idx, r in enumerate(df_br.itertuples(index=False), start=1):
             share_pct = (r.M3 / tot_m3_cat * 100.0) if tot_m3_cat > 0 else 0.0
+            rate_str = f"{r.M3 / r.TOTAL_ATM:.2f}" if r.TOTAL_ATM > 0 else "-"
             mom_str = f"{abs(r.MoM):.1f}% {r.Arrow}" if r.Arrow != "-" else "0.0% -"
             vals = [
                 kat_name, rank_idx, r.CABANG, int(r.TOTAL_ATM),
-                int(r.M1), int(r.M2), int(r.M3), mom_str, f"{share_pct:.1f}%",
+                int(r.M1), int(r.M2), int(r.M3), rate_str, mom_str, f"{share_pct:.1f}%",
             ]
             for c_idx, val in enumerate(vals, start=1):
                 ws2.cell(row=br_row, column=c_idx, value=val)
             br_row += 1
 
     if br_row > 5:
-        _style_table(ws2, 4, br_row - 1, len(br_headers), left_cols={1, 3}, mom_col=8)
+        _style_table(ws2, 4, br_row - 1, len(br_headers), left_cols={1, 3}, mom_col=9)
     else:
         _style_table(ws2, 4, 4, len(br_headers), left_cols={1, 3})
     ws2.freeze_panes = "A5"
     _autofit(ws2, max_width=32)
 
     # ==========================================================================
-    # SHEET 3: CHRONIC WATCHLIST (> 3x) + LAST SLM VISIT
+    # SHEET 3: CHRONIC WATCHLIST (> 3x) + LAST SLM VISIT & RISK ALERTS
     # ==========================================================================
     ws3 = wb.create_sheet(title="Chronic_Watchlist_GT3x")
     ws3["A1"] = f"NATIONAL CHRONIC ATM WATCHLIST (> 3 INCIDENTS) — {m3_str.upper()}"
@@ -275,8 +309,8 @@ def build_monthly_excel_pack(
 
     ch_headers = [
         "Category", "Rank", "TID", "Brand", "Branch", "Location",
-        "Incidents", "Problem Detail", "Last SLM Date", "SLM Type",
-        "Last SLM Action", "Part Replaced",
+        "Incidents", "Problem Detail", "SLM Alert",
+        "Last SLM Date", "SLM Type", "Last SLM Action", "Part Replaced",
     ]
     for idx, h in enumerate(ch_headers, start=1):
         ws3.cell(row=4, column=idx, value=h)
@@ -323,6 +357,7 @@ def build_monthly_excel_pack(
             det_txt = " | ".join([f"{k} ({v}x)" for k, v in dets.value_counts().head(2).items()]) if not dets.empty else "-"
 
             visits = slm_visit_map.get(tid, [])
+            alert_txt = _compute_slm_alert_text(visits, ref_date)
             last_v = visits[0] if visits else {}
             slm_dt = last_v.get("tgl", "-")
             slm_tp = last_v.get("type", "-") or "-"
@@ -331,18 +366,26 @@ def build_monthly_excel_pack(
 
             vals = [
                 kat_name, rank_idx, tid, merk, branch, lok,
-                int(freq), det_txt, slm_dt, slm_tp, slm_act, slm_part,
+                int(freq), det_txt, alert_txt, slm_dt, slm_tp, slm_act, slm_part,
             ]
             for c_idx, val in enumerate(vals, start=1):
                 ws3.cell(row=ch_row, column=c_idx, value=val)
             ch_row += 1
 
     if ch_row > 5:
-        _style_table(ws3, 4, ch_row - 1, len(ch_headers), left_cols={1, 5, 6, 8, 11, 12})
+        _style_table(ws3, 4, ch_row - 1, len(ch_headers), left_cols={1, 5, 6, 8, 12, 13})
         for r_i in range(5, ch_row):
             ws3.cell(row=r_i, column=7).font = red_font
+            alert_cell = ws3.cell(row=r_i, column=9)
+            a_val = str(alert_cell.value or "")
+            if "STALE" in a_val or "NO SLM" in a_val:
+                alert_cell.font = red_font
+            elif "PENDING" in a_val:
+                alert_cell.font = orange_font
+            else:
+                alert_cell.font = green_font
     else:
-        _style_table(ws3, 4, 4, len(ch_headers), left_cols={1, 5, 6, 8, 11, 12})
+        _style_table(ws3, 4, 4, len(ch_headers), left_cols={1, 5, 6, 8, 12, 13})
     ws3.freeze_panes = "A5"
     _autofit(ws3, max_width=44)
 
