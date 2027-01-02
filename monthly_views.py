@@ -3,8 +3,8 @@
 # Modular UI Renderers (100% English, Presentation-Sterile):
 #   - Auto Executive Highlight Strip
 #   - Machine Brand Composition Bar (Volume % + Incidents/ATM Ratio + Tooltip)
-#   - National >3x Chronic Watchlist Trigger
-#   - Zero Input Forms Exposed on Audience Screen
+#   - Symmetrical Triggers: 🔍 >3x Watchlist (Left) & 🔍 Inspect Branch (Right)
+#   - Clean Bottom Margin — Zero Overlap with Manage App on Any Screen Size
 # ==============================================================================
 
 import html
@@ -166,11 +166,6 @@ def _build_executive_highlight_html(
 
 
 def _build_brand_bar_html(df_m3: pd.DataFrame, brand_asset_map: dict | None = None) -> str:
-    """
-    Compact horizontal segmented bar showing machine brand share (Volume %)
-    alongside apple-to-apple incident rate per ATM (x.xx/ATM).
-    Highlights the brand with the highest incident rate per ATM.
-    """
     if df_m3.empty:
         return ""
 
@@ -354,7 +349,7 @@ def render_home(df_master: pd.DataFrame, m1: pd.Period, m2: pd.Period, m3: pd.Pe
 
 
 # ==========================================
-# 2. VIEW: CATEGORY DASHBOARD (100% PRESENTATION-STERILE)
+# 2. VIEW: CATEGORY DASHBOARD (SYMMETRICAL & STERILE)
 # ==========================================
 def render_category_dashboard(
     kat_name: str,
@@ -432,12 +427,12 @@ def render_category_dashboard(
         )
         st.markdown(overview_html, unsafe_allow_html=True)
 
-        # --- MACHINE BRAND COMPOSITION BAR (VOLUME % + INCIDENTS/ATM RATIO) ---
+        # Machine Brand Composition Bar (Volume % + Rate/ATM)
         brand_bar_html = _build_brand_bar_html(df_m3, brand_asset_map)
         if brand_bar_html:
             st.markdown(brand_bar_html, unsafe_allow_html=True)
 
-        # --- UNIT TIERING + NATIONAL >3x CHRONIC WATCHLIST BUTTON ---
+        # Unit Tiering + National >3x Watchlist Pill
         th_c1, th_c2 = st.columns([2.5, 1.5], vertical_alignment="center", gap="small")
         with th_c1:
             st.markdown(
@@ -562,7 +557,7 @@ def render_category_dashboard(
         )
         st.markdown(summary_tl_html, unsafe_allow_html=True)
 
-        # --- TOP 5 BRANCHES ---
+        # --- TOP 5 BRANCHES + SYMMETRICAL INSPECT BRANCH PILL TRIGGER ---
         if not df_branches.empty:
             df_top5 = df_branches.head(5)
             y_max = max(int(df_top5["M2"].max()), int(df_top5["M3"].max()), 5)
@@ -577,10 +572,31 @@ def render_category_dashboard(
                     pos_m2.append("top center")
                     pos_m3.append("bottom center")
 
-            st.markdown(
-                f"<div class='section-title'><span>{_esc(kat_name)} Trend — Top 5 Branches</span></div>",
-                unsafe_allow_html=True,
-            )
+            bh_c1, bh_c2 = st.columns([2.6, 1.4], vertical_alignment="center", gap="small")
+            with bh_c1:
+                st.markdown(
+                    f"<div class='section-title' style='margin:0;'><span>{_esc(kat_name)} Trend — Top 5 Branches</span></div>",
+                    unsafe_allow_html=True,
+                )
+            with bh_c2:
+                if st.button(
+                    f"🔍 Inspect Branch ({len(df_branches)})",
+                    key=f"inspect_branch_btn_{kat_name}_{m3_str}",
+                    type="secondary",
+                    use_container_width=True,
+                ):
+                    show_branch_detail_modal(
+                        kat_name=kat_name,
+                        pop_label=pop_label,
+                        m3_str=m3_str,
+                        df_branches=df_branches,
+                        df_m3=df_m3,
+                        tot_freq_global=tot_freq_global,
+                        tot_tid_global=tot_tid_global,
+                        calc_method=calc_method,
+                        slm_visit_map=slm_visit_map,
+                    )
+
             fig = go.Figure()
             fig.add_trace(go.Scatter(
                 x=df_top5["CABANG"], y=df_top5["M2"],
@@ -599,7 +615,7 @@ def render_category_dashboard(
                 marker=dict(size=6.5), cliponaxis=False,
             ))
             fig.update_layout(
-                height=220,
+                height=230,
                 margin=dict(l=10, r=10, t=26, b=10),
                 plot_bgcolor="white",
                 paper_bgcolor="white",
@@ -636,33 +652,6 @@ def render_category_dashboard(
                 f"</table>"
             )
             st.markdown(table_top5_html, unsafe_allow_html=True)
-
-            st.markdown(
-                "<span class='inspect-hint'>🔍 Inspect Branch Top TIDs & SLM History:</span>",
-                unsafe_allow_html=True,
-            )
-            btn_cols = st.columns(len(df_top5), gap="small")
-            for b_col, row in zip(btn_cols, df_top5.itertuples(index=False)):
-                with b_col:
-                    if st.button(
-                        row.CABANG,
-                        key=f"modal_btn_{kat_name}_{m3_str}_{row.CABANG}",
-                        type="secondary",
-                        use_container_width=True,
-                    ):
-                        df_branch_m3 = df_m3[df_m3["CABANG"] == row.CABANG]
-                        show_branch_detail_modal(
-                            branch_name=row.CABANG,
-                            kat_name=kat_name,
-                            pop_label=pop_label,
-                            m3_str=m3_str,
-                            branch_row=row,
-                            df_branch_m3=df_branch_m3,
-                            tot_freq_global=tot_freq_global,
-                            tot_tid_global=tot_tid_global,
-                            calc_method=calc_method,
-                            slm_visit_map=slm_visit_map,
-                        )
         else:
             st.info(f"No branch data available for {kat_name} in this period.")
 
