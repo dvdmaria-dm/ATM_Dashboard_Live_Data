@@ -1,7 +1,7 @@
 # ==============================================================================
 # monthly.py
 # Main Entry Point — BRI Monthly ATM Performance Review (V2 Modular, 100% EN)
-# Callback Navigation + Ghost Button Left of Period Dropdown + Flush-Right Refresh
+# Callback Navigation + Backstage Control Center (⚙ Left of Period Dropdown)
 # ==============================================================================
 
 import html
@@ -13,7 +13,7 @@ import streamlit.components.v1 as components
 from monthly_adjustments import (
     apply_manual_adjustments,
     load_manual_adjustments,
-    show_adjustment_modal,
+    show_backstage_modal,
 )
 from monthly_config import BRI_LOGO_URL, CATEGORIES, LOCAL_LOGO_PATH, NAV_PAGES
 from monthly_data import (
@@ -276,19 +276,23 @@ m2 = available_periods[sel_idx - 1] if sel_idx >= 1 else m3
 m1 = available_periods[sel_idx - 2] if sel_idx >= 2 else m2
 m3_str = m3.strftime("%B %Y")
 
-# Discreet Ghost Button (Located cleanly to the LEFT of the Month Dropdown)
+# Discreet Ghost Button -> Opens Full Backstage Control Center (Action Plan, Adjustments, Excel Pack)
 with bar_cols[7]:
     if st.button("⚙", key="ghost_adj_trigger", type="secondary", use_container_width=True):
         all_branches = sorted(
             set(asset_pops.get("out_flm", {}).get("by_branch", {}).keys())
             | set(asset_pops.get("elastic_complain", {}).get("by_branch", {}).keys())
         )
-        show_adjustment_modal(
+        show_backstage_modal(
             df_effective=df_master,
             df_adj=df_adjustments,
             available_periods=available_periods,
-            default_period=m3,
-            default_category=active_page if active_page in CATEGORIES else "DF Repeat",
+            m1=m1,
+            m2=m2,
+            m3=m3,
+            m3_str=m3_str,
+            default_category=active_page if active_page in CATEGORIES else "Elastic",
+            asset_pops=asset_pops,
             tid_meta_map=tid_meta_map,
             all_branches=all_branches,
         )
