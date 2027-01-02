@@ -1,7 +1,7 @@
 # ==============================================================================
 # monthly_data.py
-# gspread-First Data Engine, 3-Population Dynamic Fleet Engine, TID Metadata,
-# & Overlay-Aware Vectorized Analytics
+# gspread-First Data Engine, 3-Population Dynamic Fleet Engine (Branch & Brand),
+# TID Metadata, & Overlay-Aware Vectorized Analytics
 # ==============================================================================
 
 import urllib.parse
@@ -200,11 +200,11 @@ def _load_status_garansi_raw() -> pd.DataFrame:
 
 @st.cache_data(ttl=86400, show_spinner=False)
 def load_asset_populations() -> dict:
-    """Computes the 3 standardized Weekly ATM fleet populations dynamically."""
+    """Computes the 3 standardized Weekly ATM fleet populations dynamically (total, by_branch, by_brand)."""
     empty_pops = {
-        "elastic_complain": {"total": 0, "by_branch": {}},
-        "df_repeat": {"total": 0, "by_branch": {}},
-        "out_flm": {"total": 0, "by_branch": {}},
+        "elastic_complain": {"total": 0, "by_branch": {}, "by_brand": {}},
+        "df_repeat": {"total": 0, "by_branch": {}, "by_brand": {}},
+        "out_flm": {"total": 0, "by_branch": {}, "by_brand": {}},
     }
 
     df = _load_status_garansi_raw()
@@ -223,6 +223,7 @@ def load_asset_populations() -> dict:
     jenis_col = col_map.get("jenis")
     vendor_col = col_map.get("vendor mesin")
     ech_col = col_map.get("ech")
+    merk_col = col_map.get("merk")
 
     if not tid_col or not cpc_col:
         return empty_pops
@@ -234,6 +235,11 @@ def load_asset_populations() -> dict:
     d["JENIS_CLEAN"] = d[jenis_col].fillna("").astype(str).str.strip().str.upper() if jenis_col else ""
     d["VENDOR_CLEAN"] = d[vendor_col].fillna("").astype(str).str.strip().str.upper() if vendor_col else ""
     d["ECH_CLEAN"] = d[ech_col].fillna("").astype(str).str.strip().str.upper() if ech_col else "ATM"
+    d["MERK_CLEAN"] = (
+        d[merk_col].fillna("OTHER").astype(str).str.strip().str.upper().replace({"": "OTHER", "-": "OTHER"})
+        if merk_col
+        else "OTHER"
+    )
 
     d = d[d["TID_CLEAN"] != ""].copy()
 
@@ -247,6 +253,7 @@ def load_asset_populations() -> dict:
         return {
             "total": int(sub["TID_CLEAN"].nunique()),
             "by_branch": sub.groupby("CABANG_CLEAN")["TID_CLEAN"].nunique().to_dict(),
+            "by_brand": sub.groupby("MERK_CLEAN")["TID_CLEAN"].nunique().to_dict(),
         }
 
     return {
@@ -582,7 +589,6 @@ def build_branch_summary(
     summary["M3"] = piv[m3].astype(int) if m3 in piv.columns else 0
     summary = summary.reset_index()
 
-    # Drop branches that became 0 across all 3 months after negative adjustments
     summary = summary[(summary["M1"] > 0) | (summary["M2"] > 0) | (summary["M3"] > 0)].copy()
     if summary.empty:
         return pd.DataFrame()
