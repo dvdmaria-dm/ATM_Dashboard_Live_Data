@@ -5,3 +5,4 @@ plotly
 Pillow
 gspread
 oauth2client
+openpyxl
