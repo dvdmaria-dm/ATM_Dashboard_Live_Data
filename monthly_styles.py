@@ -1,7 +1,7 @@
 # ==============================================================================
 # monthly_styles.py
-# Corporate BRI Styling: Clean Key Takeaway Spacing, Brand Ratio Highlight,
-# Balanced Fullscreen Fit, & Discreet Ghost Button
+# Corporate BRI Styling: Symmetrical Watchlist & Inspect Branch Pills,
+# Clean Key Takeaway Spacing, Brand Ratio Highlight, & Discreet Ghost Button
 # ==============================================================================
 
 import streamlit as st
@@ -34,7 +34,7 @@ def inject_custom_css():
         margin-bottom: -4px !important;
     }
 
-    /* --- CORPORATE BUTTONS (ACTIVE TAB = PRIMARY | INACTIVE & INSPECT = SECONDARY) --- */
+    /* --- CORPORATE BUTTONS (ACTIVE TAB = PRIMARY | INACTIVE = SECONDARY) --- */
     button[data-testid="stBaseButton-primary"],
     button[kind="primary"] {
         background-color: #002B5C !important;
@@ -91,7 +91,7 @@ def inject_custom_css():
         color: #FFFFFF !important;
     }
 
-    /* --- COMPACT CHRONIC WATCHLIST (>3x) PILL BUTTON --- */
+    /* --- COMPACT CHRONIC WATCHLIST (>3x) PILL BUTTON (LEFT COLUMN) --- */
     div[class*="st-key-chronic_btn_"] button {
         background-color: #FEF2F2 !important;
         border: 1px solid #FCA5A5 !important;
@@ -112,6 +112,30 @@ def inject_custom_css():
         color: #FFFFFF !important;
     }
     div[class*="st-key-chronic_btn_"] button:hover p {
+        color: #FFFFFF !important;
+    }
+
+    /* --- COMPACT INSPECT BRANCH PILL BUTTON (RIGHT COLUMN, SYMMETRICAL) --- */
+    div[class*="st-key-inspect_branch_btn_"] button {
+        background-color: #EFF6FF !important;
+        border: 1px solid #93C5FD !important;
+        color: #002B5C !important;
+        min-height: 28px !important;
+        padding: 2px 10px !important;
+        border-radius: 16px !important;
+        font-size: 11px !important;
+    }
+    div[class*="st-key-inspect_branch_btn_"] button p {
+        color: #002B5C !important;
+        font-size: 11px !important;
+        font-weight: 700 !important;
+    }
+    div[class*="st-key-inspect_branch_btn_"] button:hover {
+        background-color: #002B5C !important;
+        border-color: #F37021 !important;
+        color: #FFFFFF !important;
+    }
+    div[class*="st-key-inspect_branch_btn_"] button:hover p {
         color: #FFFFFF !important;
     }
 
@@ -140,7 +164,7 @@ def inject_custom_css():
         color: #002B5C !important;
     }
 
-    /* --- EXECUTIVE HIGHLIGHT STRIP (CLEAN BREATHING ROOM BELOW) --- */
+    /* --- EXECUTIVE HIGHLIGHT STRIP --- */
     .exec-highlight-strip {
         background: linear-gradient(90deg, #EDF4FC 0%, #FFFFFF 100%);
         border: 1px solid #D3E3F5;
@@ -338,18 +362,13 @@ def inject_custom_css():
         white-space: nowrap;
     }
 
-    /* --- INSPECT BRANCH LABEL --- */
-    .inspect-hint {
-        display: block;
-        font-size: 11.5px;
-        font-weight: 700;
-        color: #002B5C;
-        margin-top: 4px;
-        margin-bottom: 3px;
-        line-height: 1.4;
-    }
-
     /* --- EXECUTIVE MODALS (BRANCH DEEP-DIVE & CHRONIC WATCHLIST) --- */
+    .modal-switch-lbl {
+        font-size: 12px;
+        font-weight: 800;
+        color: #002B5C;
+        letter-spacing: 0.2px;
+    }
     .modal-header-bar {
         background: linear-gradient(90deg, #00234B 0%, #00529B 100%);
         color: #FFFFFF;
@@ -359,7 +378,7 @@ def inject_custom_css():
         display: flex;
         justify-content: space-between;
         align-items: center;
-        margin-bottom: 14px;
+        margin-bottom: 12px;
     }
     .modal-header-chronic {
         background: linear-gradient(90deg, #7F1D1D 0%, #B91C1C 100%);
@@ -375,6 +394,16 @@ def inject_custom_css():
         font-size: 11.5px;
         color: #E2E8F0;
         margin-top: 2px;
+    }
+    .modal-rank-badge {
+        background-color: rgba(255, 255, 255, 0.14);
+        border: 1px solid rgba(255, 255, 255, 0.28);
+        color: #FBBF24;
+        font-size: 12px;
+        font-weight: 800;
+        padding: 4px 12px;
+        border-radius: 16px;
+        white-space: nowrap;
     }
     .modal-kpi-grid {
         display: grid;
@@ -456,7 +485,7 @@ def inject_custom_css():
         font-size: 10.5px;
     }
 
-    /* --- ACTION PLAN BOX (BALANCED WITH RIGHT COLUMN) --- */
+    /* --- ACTION PLAN BOX --- */
     .action-box {
         background-color: #FFFFFF;
         padding: 12px 14px;
@@ -467,7 +496,7 @@ def inject_custom_css():
         color: #1E293B;
         box-shadow: 0 1px 4px rgba(15, 23, 42, 0.05);
         white-space: pre-wrap;
-        min-height: 116px;
+        min-height: 124px;
         line-height: 1.5;
     }
 
