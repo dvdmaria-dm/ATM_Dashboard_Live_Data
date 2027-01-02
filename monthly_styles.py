@@ -1,7 +1,7 @@
 # ==============================================================================
 # monthly_styles.py
-# Corporate BRI Styling: Balanced Executive Cockpit Home (Flush Equal-Height Cards),
-# SLM Risk Badges, Branch Rate/ATM Highlight, Symmetrical Pills, & Ghost Button
+# Corporate BRI Styling: Fullscreen-Calibrated Executive Cockpit Home (~920px),
+# Isolated Category Tab Density, SLM Risk Badges, & Discreet Ghost Button
 # ==============================================================================
 
 import streamlit as st
@@ -12,8 +12,8 @@ def inject_custom_css():
     <style>
     /* --- BASE LAYOUT (BALANCED FULLSCREEN FIT) --- */
     .block-container {
-        padding-top: 0.4rem !important;
-        padding-bottom: 0.85rem !important;
+        padding-top: 0.45rem !important;
+        padding-bottom: 0.9rem !important;
         padding-left: 2.0rem !important;
         padding-right: 2.0rem !important;
         max-width: 98% !important;
@@ -34,13 +34,14 @@ def inject_custom_css():
         margin-bottom: -4px !important;
     }
 
-    /* --- COCKPIT WHITE CARD CONTAINERS (EQUAL-HEIGHT FLUSH ALIGNMENT) --- */
+    /* --- COCKPIT WHITE CARD CONTAINERS (HOME ONLY — SPACIOUS EQUAL-HEIGHT) --- */
     div[data-testid="stVerticalBlockBorderWrapper"] {
         background-color: #FFFFFF !important;
         border: 1px solid #DCE3EC !important;
         border-radius: 8px !important;
-        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05) !important;
-        min-height: 336px !important;
+        box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06) !important;
+        min-height: 418px !important;
+        padding: 4px 6px !important;
     }
 
     /* --- CORPORATE BUTTONS (ACTIVE TAB = PRIMARY | INACTIVE = SECONDARY) --- */
@@ -227,7 +228,7 @@ def inject_custom_css():
         align-items: center;
         flex-wrap: wrap;
         gap: 6px;
-        margin-bottom: 5px;
+        margin-bottom: 6px;
         font-size: 11px;
     }
     .brand-bar-lbl {
@@ -242,7 +243,7 @@ def inject_custom_css():
         align-items: center;
         gap: 11px;
         flex-wrap: wrap;
-        font-size: 10.8px;
+        font-size: 11px;
         font-weight: 700;
         color: #334155;
     }
@@ -270,7 +271,7 @@ def inject_custom_css():
     }
     .brand-track {
         width: 100%;
-        height: 8px;
+        height: 9px;
         border-radius: 4px;
         overflow: hidden;
         display: flex;
@@ -354,7 +355,7 @@ def inject_custom_css():
         color: #B91C1C;
         font-weight: 800;
         background-color: #FEF2F2;
-        padding: 1px 6px;
+        padding: 2px 7px;
         border-radius: 4px;
     }
     .rate-normal {
@@ -568,61 +569,61 @@ def inject_custom_css():
         line-height: 1.5;
     }
 
-    /* --- EXECUTIVE COCKPIT HOME: KPI CARDS (SYMMETRICAL BOTTOM SPACING) --- */
+    /* --- EXECUTIVE COCKPIT HOME: KPI CARDS (SPACIOUS FULLSCREEN PROPORTION) --- */
     .kpi-card {
         background-color: #FFFFFF;
         border-radius: 8px;
-        padding: 16px 14px 12px 14px;
-        margin-top: 4px;
-        margin-bottom: 12px;
+        padding: 22px 16px 16px 16px;
+        margin-top: 10px;
+        margin-bottom: 16px;
         text-align: center;
-        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+        box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
         border: 1px solid #DCE3EC;
         border-top: 4px solid #002B5C;
         transition: all 0.25s ease;
     }
     .kpi-card:hover {
         border-top-color: #F37021;
-        transform: translateY(-2px);
-        box-shadow: 0 8px 18px rgba(0, 43, 92, 0.12);
+        transform: translateY(-3px);
+        box-shadow: 0 10px 20px rgba(0, 43, 92, 0.12);
     }
     .kpi-title {
         color: #64748B;
-        font-size: 11px;
+        font-size: 11.5px;
         font-weight: 800;
-        letter-spacing: 0.6px;
+        letter-spacing: 0.7px;
         text-transform: uppercase;
-        margin-bottom: 6px;
+        margin-bottom: 8px;
     }
     .kpi-val {
         color: #0F172A;
-        font-size: 34px;
+        font-size: 40px;
         font-weight: 900;
         line-height: 1.08;
-        margin-bottom: 7px;
+        margin-bottom: 9px;
     }
     .kpi-mom {
         display: inline-block;
-        font-size: 11.5px;
+        font-size: 12px;
         font-weight: 700;
-        padding: 2px 10px;
+        padding: 3px 12px;
         border-radius: 12px;
         background-color: #F1F5F9;
-        margin-bottom: 6px;
+        margin-bottom: 8px;
     }
     .kpi-sub {
         color: #475569;
-        font-size: 11px;
+        font-size: 11.5px;
         font-weight: 600;
-        line-height: 1.3;
+        line-height: 1.35;
     }
     .kpi-metrics-strip {
         display: flex;
         justify-content: center;
         align-items: center;
-        gap: 6px;
-        margin-top: 8px;
-        padding-top: 8px;
+        gap: 8px;
+        margin-top: 11px;
+        padding-top: 10px;
         border-top: 1px dashed #E2E8F0;
         flex-wrap: wrap;
     }
@@ -630,34 +631,34 @@ def inject_custom_css():
         background-color: #EFF6FF;
         color: #002B5C;
         border: 1px solid #BFDBFE;
-        font-size: 10.5px;
+        font-size: 11px;
         font-weight: 700;
-        padding: 2px 8px;
+        padding: 2px 9px;
         border-radius: 10px;
     }
     .kpi-chip-chronic {
         background-color: #FEF2F2;
         color: #B91C1C;
         border: 1px solid #FECACA;
-        font-size: 10.5px;
+        font-size: 11px;
         font-weight: 700;
-        padding: 2px 8px;
+        padding: 2px 9px;
         border-radius: 10px;
     }
     .kpi-chip-ok {
         background-color: #ECFDF5;
         color: #047857;
         border: 1px solid #A7F3D0;
-        font-size: 10.5px;
+        font-size: 11px;
         font-weight: 700;
-        padding: 2px 8px;
+        padding: 2px 9px;
         border-radius: 10px;
     }
     .kpi-fleet-tag {
         color: #64748B;
-        font-size: 10px;
+        font-size: 10.5px;
         font-weight: 600;
-        margin-top: 5px;
+        margin-top: 7px;
     }
 
     /* --- EXECUTIVE COCKPIT HOME: MID ROW & INTENSITY SPOTLIGHTS --- */
@@ -665,8 +666,8 @@ def inject_custom_css():
         width: 100%;
         border-collapse: collapse;
         background-color: #FFFFFF;
-        margin-top: 4px;
-        margin-bottom: 10px;
+        margin-top: 8px;
+        margin-bottom: 14px;
         border-radius: 6px;
         overflow: hidden;
         border: 1px solid #DCE3EC;
@@ -675,16 +676,16 @@ def inject_custom_css():
         background-color: #002B5C;
         color: #FFFFFF;
         text-align: center;
-        padding: 6.5px 6px;
-        font-size: 10.8px;
+        padding: 9px 7px;
+        font-size: 11px;
         font-weight: 700;
-        letter-spacing: 0.3px;
+        letter-spacing: 0.35px;
         border: 1px solid #003D7A;
     }
     .cockpit-table td {
         text-align: center;
-        padding: 7px 6px;
-        font-size: 11.5px;
+        padding: 10px 7px;
+        font-size: 12px;
         color: #1E293B;
         border: 1px solid #E2E8F0;
     }
@@ -693,61 +694,61 @@ def inject_custom_css():
     }
     .share-sub {
         color: #64748B;
-        font-size: 10px;
+        font-size: 10.5px;
         font-weight: 600;
     }
     .cockpit-brand-box {
         background-color: #F8FAFC;
         border: 1px solid #DCE3EC;
         border-radius: 6px;
-        padding: 9px 11px;
-        margin-top: 2px;
+        padding: 13px 14px;
+        margin-top: 6px;
     }
     .cockpit-insights-wrap {
-        margin-top: 8px;
-        padding-top: 7px;
+        margin-top: 11px;
+        padding-top: 10px;
         border-top: 1px dashed #CBD5E1;
         display: flex;
         flex-direction: column;
-        gap: 5px;
+        gap: 7px;
     }
     .cockpit-insight-row {
-        font-size: 11px;
+        font-size: 11.8px;
         color: #334155;
-        line-height: 1.35;
+        line-height: 1.4;
     }
     .insight-spot-item {
         cursor: help;
         white-space: nowrap;
     }
 
-    /* --- COMPACT EXECUTIVE FOOTER BAR (SYMMETRICAL TOP SPACING) --- */
+    /* --- EXECUTIVE FOOTER BAR (ANCHORED PROPORTIONALLY AT BOTTOM) --- */
     .exec-footer-bar {
         background: linear-gradient(90deg, #00234B 0%, #003D7A 68%, #00529B 100%);
         border-radius: 8px;
         border-left: 5px solid #F37021;
-        padding: 13px 24px;
-        margin-top: 12px;
+        padding: 18px 28px;
+        margin-top: 16px;
         display: flex;
         justify-content: space-between;
         align-items: center;
-        box-shadow: 0 4px 12px rgba(0, 43, 92, 0.16);
+        box-shadow: 0 5px 14px rgba(0, 43, 92, 0.18);
     }
     .exec-footer-title {
         color: #FBBF24;
-        font-size: 14px;
+        font-size: 15.5px;
         font-weight: 800;
         letter-spacing: 0.7px;
-        margin-bottom: 3px;
+        margin-bottom: 5px;
     }
     .exec-footer-meta {
         color: #E2E8F0;
-        font-size: 11.8px;
+        font-size: 12.5px;
         font-weight: 500;
-        line-height: 1.4;
+        line-height: 1.45;
     }
     .exec-footer-logo img {
-        height: 36px;
+        height: 44px;
         filter: brightness(0) invert(1);
     }
     </style>
