@@ -1,6 +1,7 @@
 # ==============================================================================
 # monthly_styles.py
-# Corporate BRI Styling: Precision Fullscreen Balance, Compact & Wide Tables
+# Corporate BRI Styling: Precision Fullscreen Balance, Compact/Wide Tables,
+# & Discreet Ghost Trigger Button for Manual Adjustments
 # ==============================================================================
 
 import streamlit as st
@@ -88,6 +89,35 @@ def inject_custom_css():
     button[data-testid="stBaseButton-secondary"]:hover p,
     button[kind="secondary"]:hover p {
         color: #FFFFFF !important;
+    }
+
+    /* --- DISCREET GHOST TRIGGER BUTTON (INVISIBLE TO AUDIENCE UNTIL HOVERED) --- */
+    .st-key-ghost_adj_trigger button,
+    div[data-testid="stElementContainer"]:has(.ghost-anchor) + div[data-testid="stElementContainer"] button {
+        background-color: transparent !important;
+        border: 1px solid transparent !important;
+        box-shadow: none !important;
+        color: #94A3B8 !important;
+        opacity: 0.04 !important;
+        min-height: 36px !important;
+        padding: 0 !important;
+        font-size: 14px !important;
+        transition: opacity 0.25s ease, background-color 0.2s ease !important;
+    }
+    .st-key-ghost_adj_trigger button p,
+    div[data-testid="stElementContainer"]:has(.ghost-anchor) + div[data-testid="stElementContainer"] button p {
+        color: #94A3B8 !important;
+    }
+    .st-key-ghost_adj_trigger button:hover,
+    div[data-testid="stElementContainer"]:has(.ghost-anchor) + div[data-testid="stElementContainer"] button:hover {
+        opacity: 0.92 !important;
+        background-color: #E2E8F0 !important;
+        border: 1px solid #94A3B8 !important;
+        color: #002B5C !important;
+    }
+    .st-key-ghost_adj_trigger button:hover p,
+    div[data-testid="stElementContainer"]:has(.ghost-anchor) + div[data-testid="stElementContainer"] button:hover p {
+        color: #002B5C !important;
     }
 
     /* --- SECTION TITLES --- */
