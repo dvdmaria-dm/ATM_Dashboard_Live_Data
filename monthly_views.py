@@ -1,7 +1,10 @@
 # ==============================================================================
 # monthly_views.py
-# Modular UI Renderers (100% English): Home, Category Dashboard, & Logistics
-# Callback-Driven Sub-Navigation + Overlay-Aware Metrics
+# Modular UI Renderers (100% English, Presentation-Sterile):
+#   - Auto Executive Highlight Strip
+#   - Machine Brand Composition Bar (WINCOR / HYOSUNG / Others)
+#   - National >3x Chronic Watchlist Trigger
+#   - Zero Input Forms Exposed on Audience Screen
 # ==============================================================================
 
 import html
@@ -29,9 +32,11 @@ from monthly_data import (
     load_logistic_range,
     load_logistic_sheet_blocks,
     load_slm_visit_map,
-    save_dashboard_input,
 )
-from monthly_dialogs import show_branch_detail_modal
+from monthly_dialogs import (
+    show_branch_detail_modal,
+    show_chronic_watchlist_modal,
+)
 
 
 def _esc(val) -> str:
@@ -69,7 +74,6 @@ def _render_button_tabs(
     qp_key: str = "",
     widths: list | None = None,
 ) -> str:
-    """Callback-driven tab bar (zero st.rerun(), immune to double-rerun drops)."""
     if state_key not in st.session_state or st.session_state[state_key] not in options:
         qp_val = _get_qp(qp_key, options[0]) if qp_key else options[0]
         st.session_state[state_key] = qp_val if qp_val in options else options[0]
@@ -90,6 +94,138 @@ def _render_button_tabs(
                 args=(state_key, opt, qp_key),
             )
     return current_val
+
+
+def _build_executive_highlight_html(
+    kat_name: str,
+    m2: pd.Period,
+    m3: pd.Period,
+    m2_all: int,
+    m3_all: int,
+    mom_all: float,
+    col_all: str,
+    t3_m3: int,
+    df_branches: pd.DataFrame,
+) -> str:
+    m3_month = m3.strftime("%B")
+    m2_month = m2.strftime("%b")
+
+    if m3_all == 0:
+        body = f"No <b>{_esc(kat_name)}</b> incidents recorded in <b>{_esc(m3_month)}</b>."
+    else:
+        if m2_all == 0:
+            trend_phrase = (
+                f"reached <b style='color:{COLORS['red']};'>{m3_all:,} incidents</b> "
+                f"(up from 0 in {_esc(m2_month)})"
+            )
+        elif mom_all < 0:
+            trend_phrase = (
+                f"declined <b style='color:{col_all};'>{abs(mom_all):.2f}% MoM</b> "
+                f"({m3_all:,} vs {m2_all:,} in {_esc(m2_month)})"
+            )
+        elif mom_all > 0:
+            trend_phrase = (
+                f"increased <b style='color:{col_all};'>{abs(mom_all):.2f}% MoM</b> "
+                f"({m3_all:,} vs {m2_all:,} in {_esc(m2_month)})"
+            )
+        else:
+            trend_phrase = f"remained unchanged MoM ({m3_all:,} incidents)"
+
+        lead_phrase = ""
+        if not df_branches.empty and int(df_branches.iloc[0]["M3"]) > 0:
+            top_row = df_branches.iloc[0]
+            br_name = str(top_row["CABANG"])
+            br_m3 = int(top_row["M3"])
+            br_share = (br_m3 / m3_all * 100.0) if m3_all > 0 else 0.0
+            br_mom = float(top_row["MoM"])
+            br_sign = "+" if br_mom > 0 else ("-" if br_mom < 0 else "")
+            br_col = str(top_row["Color"])
+            lead_phrase = (
+                f", led by <b style='color:#002B5C;'>{_esc(br_name)}</b> "
+                f"({br_m3:,} incidents, {br_share:.1f}% national share, "
+                f"<b style='color:{br_col};'>{br_sign}{abs(br_mom):.1f}% MoM</b>)"
+            )
+
+        if t3_m3 > 0:
+            unit_word = "ATM" if t3_m3 == 1 else "ATMs"
+            chronic_phrase = (
+                f", with <b style='color:{COLORS['red']};'>{t3_m3} chronic {unit_word} (&gt;3x)</b> "
+                f"requiring priority SLM review."
+            )
+        else:
+            chronic_phrase = ", with <b style='color:#059669;'>0 chronic ATMs (&gt;3x)</b>."
+
+        body = f"{_esc(m3_month)} <b>{_esc(kat_name)}</b> {trend_phrase}{lead_phrase}{chronic_phrase}"
+
+    return (
+        f"<div class='exec-highlight-strip'>"
+        f"<span class='exec-strip-badge'>KEY TAKEAWAY</span>"
+        f"<span>{body}</span>"
+        f"</div>"
+    )
+
+
+def _build_brand_bar_html(df_m3: pd.DataFrame) -> str:
+    """Compact horizontal segmented bar showing machine brand share (WINCOR / HYOSUNG / Others)."""
+    if df_m3.empty:
+        return ""
+
+    if "_IS_REAL_TID" in df_m3.columns:
+        df_real = df_m3[df_m3["_IS_REAL_TID"] & (df_m3["TID"] != "")]
+    else:
+        df_real = df_m3[df_m3["TID"] != ""]
+    if df_real.empty:
+        return ""
+
+    d = df_real.copy()
+    d["MERK_CLEAN"] = (
+        d["MERK"].fillna("OTHER").astype(str).str.strip().str.upper().replace({"": "OTHER", "-": "OTHER"})
+    )
+    if "_VAL" in d.columns:
+        vc = d.groupby("MERK_CLEAN")["_VAL"].sum()
+    else:
+        vc = d["MERK_CLEAN"].value_counts()
+
+    vc = vc[vc > 0].sort_values(ascending=False)
+    total = int(vc.sum())
+    if total <= 0:
+        return ""
+
+    brand_palette = {
+        "WINCOR": "#00529B",
+        "HYOSUNG": "#F37021",
+        "NCR": "#0D9488",
+        "DIEBOLD": "#6366F1",
+        "DN": "#0284C7",
+    }
+    fallback_colors = ["#64748B", "#94A3B8", "#475569"]
+
+    legend_items = []
+    segments = []
+    fb_idx = 0
+    for merk, cnt in vc.items():
+        pct = cnt / total * 100.0
+        color = brand_palette.get(merk)
+        if not color:
+            color = fallback_colors[fb_idx % len(fallback_colors)]
+            fb_idx += 1
+        legend_items.append(
+            f"<span><span class='brand-dot' style='background-color:{color};'></span>"
+            f"{_esc(merk)} <b>{pct:.1f}%</b> ({int(cnt):,})</span>"
+        )
+        segments.append(
+            f"<div class='brand-seg' style='width:{pct:.2f}%; background-color:{color};'></div>"
+        )
+
+    return (
+        f"<div class='brand-bar-card'>"
+        f"<div class='brand-bar-top'>"
+        f"<span class='brand-bar-lbl'>Machine Brand Mix</span>"
+        f"<div class='brand-legend'>{''.join(legend_items)}</div>"
+        f"</div>"
+        f"<div class='brand-track'>{''.join(segments)}</div>"
+        f"</div>"
+    )
 
 
 # ==========================================
@@ -193,7 +329,7 @@ def render_home(df_master: pd.DataFrame, m1: pd.Period, m2: pd.Period, m3: pd.Pe
 
 
 # ==========================================
-# 2. VIEW: CATEGORY DASHBOARD (BALANCED FULLSCREEN FIT)
+# 2. VIEW: CATEGORY DASHBOARD (100% PRESENTATION-STERILE)
 # ==========================================
 def render_category_dashboard(
     kat_name: str,
@@ -242,11 +378,22 @@ def render_category_dashboard(
     tot_freq_global = m3_all
     tot_tid_global = compute_affected_units(df_m3, calc_method)
 
+    # Precompute branch summary so Highlight Strip & Right Column share identical metrics
+    df_branches = build_branch_summary(df_kat, m1, m2, m3, branch_asset_map, calc_method)
+
+    # --- UPGRADE 2: AUTO EXECUTIVE HIGHLIGHT STRIP ---
+    st.markdown(
+        _build_executive_highlight_html(
+            kat_name, m2, m3, m2_all, m3_all, mom_all, col_all, t3_m3, df_branches
+        ),
+        unsafe_allow_html=True,
+    )
+
     col_left, col_right = st.columns([1, 1.15], gap="medium")
 
     # ------------------ LEFT COLUMN ------------------
     with col_left:
-        left_tables_html = (
+        overview_html = (
             f"<div class='section-title'>"
             f"<span>All {_esc(kat_name)} Overview</span>"
             f"<span class='pop-pill'>{_esc(pop_label)}</span>"
@@ -257,7 +404,40 @@ def render_category_dashboard(
             f"<td>{m1_all:,}</td><td>{m2_all:,}</td><td><b>{m3_all:,}</b></td>"
             f"<td style='color:{col_all}; font-weight:700;'>{abs(mom_all):.2f}% {arr_all}</td></tr>"
             f"</table>"
-            f"<div class='section-title'><span>{_esc(kat_name)} Unit Tiering</span></div>"
+        )
+        st.markdown(overview_html, unsafe_allow_html=True)
+
+        # --- UPGRADE 3: MACHINE BRAND COMPOSITION BAR ---
+        brand_bar_html = _build_brand_bar_html(df_m3)
+        if brand_bar_html:
+            st.markdown(brand_bar_html, unsafe_allow_html=True)
+
+        # --- UPGRADE 1: UNIT TIERING + NATIONAL >3x CHRONIC WATCHLIST BUTTON ---
+        th_c1, th_c2 = st.columns([2.5, 1.5], vertical_alignment="center", gap="small")
+        with th_c1:
+            st.markdown(
+                f"<div class='section-title' style='margin:0;'><span>{_esc(kat_name)} Unit Tiering</span></div>",
+                unsafe_allow_html=True,
+            )
+        with th_c2:
+            if st.button(
+                f"🔍 > 3x Watchlist ({t3_m3})",
+                key=f"chronic_btn_{kat_name}_{m3_str}",
+                type="secondary",
+                use_container_width=True,
+                disabled=(t3_m3 == 0),
+            ):
+                show_chronic_watchlist_modal(
+                    kat_name=kat_name,
+                    pop_label=pop_label,
+                    m3_str=m3_str,
+                    df_m3=df_m3,
+                    tot_freq_global=tot_freq_global,
+                    calc_method=calc_method,
+                    slm_visit_map=slm_visit_map,
+                )
+
+        tiering_html = (
             f"<table class='bri-table'>"
             f"<tr><th>Tiering</th><th>{m1.strftime('%B')}</th><th>{m2.strftime('%B')}</th><th>{m3.strftime('%B')}</th><th>Δ MoM</th></tr>"
             f"<tr><td style='background-color:#F1F5F9;'><b>1 Time</b></td><td>{t1_m1}</td><td>{t1_m2}</td><td>{t1_m3}</td>"
@@ -273,7 +453,7 @@ def render_category_dashboard(
             f"<td style='color:{col_tot};'>{abs(mom_tot):.2f}% {arr_tot}</td></tr>"
             f"</table>"
         )
-        st.markdown(left_tables_html, unsafe_allow_html=True)
+        st.markdown(tiering_html, unsafe_allow_html=True)
 
         # Daily Follow-up
         if not df_followup.empty and len(df_followup) > 1:
@@ -335,7 +515,7 @@ def render_category_dashboard(
                     unsafe_allow_html=True,
                 )
 
-        # Action Plan Box
+        # Action Plan Box (Edited privately via Backstage Control Center ⚙)
         safe_plan = _esc(act_plan) if act_plan.strip() else "&nbsp;"
         st.markdown(
             f"<div class='section-title'><span>Action Plan</span></div>"
@@ -343,7 +523,7 @@ def render_category_dashboard(
             unsafe_allow_html=True,
         )
 
-    # ------------------ RIGHT COLUMN ------------------
+    # ------------------ RIGHT COLUMN (STERILE — NO EDIT EXPANDER) ------------------
     with col_right:
         summary_tl_html = (
             f"<div class='section-title'><span>{_esc(kat_name)} Follow-up Summary</span></div>"
@@ -357,25 +537,7 @@ def render_category_dashboard(
         )
         st.markdown(summary_tl_html, unsafe_allow_html=True)
 
-        with st.expander(f"✏️ Update Action Plan & Summary ({m3_str} — {kat_name})"):
-            with st.form(key=f"form_{kat_name}"):
-                new_act = st.text_area("Next Month Action Plan:", value=act_plan, height=90)
-                ca, cb = st.columns(2)
-                new_q1 = ca.number_input(ACTION_LABELS[0], value=q1, min_value=0, step=1)
-                new_q2 = cb.number_input(ACTION_LABELS[1], value=q2, min_value=0, step=1)
-                new_q3 = ca.number_input(ACTION_LABELS[2], value=q3, min_value=0, step=1)
-                new_q4 = cb.number_input(ACTION_LABELS[3], value=q4, min_value=0, step=1)
-
-                if st.form_submit_button("Save to Database", type="primary", use_container_width=True):
-                    ok, msg = save_dashboard_input(m3_str, kat_name, new_act, new_q1, new_q2, new_q3, new_q4)
-                    if ok:
-                        st.success(msg)
-                        st.rerun()
-                    else:
-                        st.error(msg)
-
         # --- TOP 5 BRANCHES ---
-        df_branches = build_branch_summary(df_kat, m1, m2, m3, branch_asset_map, calc_method)
         if not df_branches.empty:
             df_top5 = df_branches.head(5)
             y_max = max(int(df_top5["M2"].max()), int(df_top5["M3"].max()), 5)
@@ -412,7 +574,7 @@ def render_category_dashboard(
                 marker=dict(size=6.5), cliponaxis=False,
             ))
             fig.update_layout(
-                height=215,
+                height=225,
                 margin=dict(l=10, r=10, t=26, b=10),
                 plot_bgcolor="white",
                 paper_bgcolor="white",
