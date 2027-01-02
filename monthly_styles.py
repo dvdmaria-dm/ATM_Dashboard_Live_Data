@@ -1,6 +1,6 @@
 # ==============================================================================
 # monthly_styles.py
-# Corporate BRI Styling: Executive Highlight Strip, Brand Bar, Watchlist Pill,
+# Corporate BRI Styling: Clean Key Takeaway Spacing, Brand Ratio Highlight,
 # Balanced Fullscreen Fit, & Discreet Ghost Button
 # ==============================================================================
 
@@ -140,13 +140,15 @@ def inject_custom_css():
         color: #002B5C !important;
     }
 
-    /* --- EXECUTIVE HIGHLIGHT STRIP (AUTO KEY TAKEAWAY) --- */
+    /* --- EXECUTIVE HIGHLIGHT STRIP (CLEAN BREATHING ROOM BELOW) --- */
     .exec-highlight-strip {
         background: linear-gradient(90deg, #EDF4FC 0%, #FFFFFF 100%);
         border: 1px solid #D3E3F5;
         border-left: 4px solid #00529B;
         border-radius: 6px;
-        padding: 7px 14px;
+        padding: 8px 14px;
+        margin-top: 2px;
+        margin-bottom: 10px;
         font-size: 12px;
         color: #1E293B;
         line-height: 1.4;
@@ -167,7 +169,7 @@ def inject_custom_css():
         text-transform: uppercase;
     }
 
-    /* --- MACHINE BRAND COMPOSITION BAR (COMPACT & EXECUTIVE) --- */
+    /* --- MACHINE BRAND COMPOSITION BAR (VOLUME % + INCIDENTS/ATM RATIO) --- */
     .brand-bar-card {
         background-color: #FFFFFF;
         border: 1px solid #DCE3EC;
@@ -181,7 +183,7 @@ def inject_custom_css():
         justify-content: space-between;
         align-items: center;
         flex-wrap: wrap;
-        gap: 8px;
+        gap: 6px;
         margin-bottom: 5px;
         font-size: 11px;
     }
@@ -195,11 +197,25 @@ def inject_custom_css():
     .brand-legend {
         display: flex;
         align-items: center;
-        gap: 12px;
+        gap: 11px;
         flex-wrap: wrap;
-        font-size: 11px;
+        font-size: 10.8px;
         font-weight: 700;
         color: #334155;
+    }
+    .brand-item {
+        cursor: help;
+        white-space: nowrap;
+    }
+    .brand-ratio {
+        color: #64748B;
+        font-weight: 600;
+        font-size: 10.3px;
+    }
+    .brand-ratio-high {
+        color: #B91C1C;
+        font-weight: 800;
+        font-size: 10.3px;
     }
     .brand-dot {
         display: inline-block;
@@ -451,7 +467,7 @@ def inject_custom_css():
         color: #1E293B;
         box-shadow: 0 1px 4px rgba(15, 23, 42, 0.05);
         white-space: pre-wrap;
-        min-height: 122px;
+        min-height: 116px;
         line-height: 1.5;
     }
 
