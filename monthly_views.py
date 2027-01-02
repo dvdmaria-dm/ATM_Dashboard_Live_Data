@@ -1,7 +1,7 @@
 # ==============================================================================
 # monthly_views.py
 # Modular UI Renderers (100% English, Presentation-Sterile):
-#   - Home: Executive Cockpit (Equal-Height Cards + Peak Brand & Branch Intensity)
+#   - Home: Fullscreen-Calibrated Executive Cockpit (345px Chart + Balanced Cards)
 #   - Category Tabs: Key Takeaway Strip, Brand Mix (/ATM), Watchlist, Inspect Branch
 #   - Logistic Tab: Callback Sub-Tabs & Safe Wide Table Renderer
 # ==============================================================================
@@ -359,7 +359,7 @@ def _build_home_brand_snapshot_html(
 
 
 # ==========================================
-# 1. VIEW: HOME (OPTION 2A — POLISHED EXECUTIVE COCKPIT)
+# 1. VIEW: HOME (FULLSCREEN-CALIBRATED EXECUTIVE COCKPIT)
 # ==========================================
 def render_home(df_master: pd.DataFrame, m1: pd.Period, m2: pd.Period, m3: pd.Period, asset_pops: dict):
     df_m1 = df_master[df_master["Periode"] == m1]
@@ -400,7 +400,6 @@ def render_home(df_master: pd.DataFrame, m1: pd.Period, m2: pd.Period, m3: pd.Pe
 
         trend_records.append({"Category": kat_name, "M1": v1, "M2": v2, "M3": v3})
 
-        # Compute Branch Summary for Top #1 Volume & Peak Branch Intensity (all branches)
         df_br = build_branch_summary(df_kat, m1, m2, m3, branch_map, method)
         if not df_br.empty:
             for br_r in df_br.itertuples(index=False):
@@ -443,7 +442,6 @@ def render_home(df_master: pd.DataFrame, m1: pd.Period, m2: pd.Period, m3: pd.Pe
                 "arrow": "-",
             })
 
-        # Apple-to-apple Peak Brand Rate/ATM tracker
         if not s3.empty and brand_map:
             s3_real = s3[s3["_IS_REAL_TID"] & (s3["TID"] != "")] if "_IS_REAL_TID" in s3.columns else s3[s3["TID"] != ""]
             if not s3_real.empty:
@@ -479,7 +477,7 @@ def render_home(df_master: pd.DataFrame, m1: pd.Period, m2: pd.Period, m3: pd.Pe
             )
             st.markdown(kpi_html, unsafe_allow_html=True)
 
-    # --- ROW 2: SPLIT EXECUTIVE COCKPIT (58% LEFT CHART : 42% RIGHT FOCUS — FLUSH ALIGNED) ---
+    # --- ROW 2: SPLIT EXECUTIVE COCKPIT (58% LEFT CHART : 42% RIGHT FOCUS — 418px EQUAL HEIGHT) ---
     col_chart, col_focus = st.columns([1.35, 1.0], gap="medium")
 
     with col_chart:
@@ -505,20 +503,20 @@ def render_home(df_master: pd.DataFrame, m1: pd.Period, m2: pd.Period, m3: pd.Pe
                     y=df_trend[col_key],
                     text=df_trend[col_key],
                     textposition="outside",
-                    textfont=dict(size=11.5, color="#0F172A", family="Segoe UI"),
+                    textfont=dict(size=12, color="#0F172A", family="Segoe UI"),
                     marker_color=color,
                 ))
 
             max_y = max(df_trend[["M1", "M2", "M3"]].max().max(), 10)
             fig.update_layout(
                 barmode="group",
-                height=260,
-                margin=dict(l=10, r=10, t=26, b=8),
+                height=345,
+                margin=dict(l=12, r=12, t=30, b=10),
                 plot_bgcolor="white",
                 paper_bgcolor="white",
-                legend=dict(orientation="h", yanchor="bottom", y=1.03, xanchor="center", x=0.5, font=dict(size=11)),
-                yaxis=dict(showgrid=True, gridcolor="#EDF2F7", range=[0, max_y * 1.22], tickfont=dict(size=11)),
-                xaxis=dict(tickfont=dict(size=11.5, color="#002B5C")),
+                legend=dict(orientation="h", yanchor="bottom", y=1.03, xanchor="center", x=0.5, font=dict(size=11.5)),
+                yaxis=dict(showgrid=True, gridcolor="#EDF2F7", range=[0, max_y * 1.22], tickfont=dict(size=11.5)),
+                xaxis=dict(tickfont=dict(size=12, color="#002B5C")),
             )
             st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
 
@@ -549,8 +547,8 @@ def render_home(df_master: pd.DataFrame, m1: pd.Period, m2: pd.Period, m3: pd.Pe
 
                 focus_trs.append(
                     f"<tr>"
-                    f"<td style='text-align:left; padding-left:9px; font-weight:700; color:#334155;'>{_esc(r['category'])}</td>"
-                    f"<td style='text-align:left; padding-left:8px; font-weight:800; color:#002B5C;'>{_esc(r['branch'])}</td>"
+                    f"<td style='text-align:left; padding-left:10px; font-weight:700; color:#334155;'>{_esc(r['category'])}</td>"
+                    f"<td style='text-align:left; padding-left:9px; font-weight:800; color:#002B5C;'>{_esc(r['branch'])}</td>"
                     f"<td>{m3_cell}</td>"
                     f"<td>{rate_html}</td>"
                     f"<td style='color:{r['color']}; font-weight:700;'>{mom_cell}</td>"
@@ -575,7 +573,7 @@ def render_home(df_master: pd.DataFrame, m1: pd.Period, m2: pd.Period, m3: pd.Pe
             if brand_snapshot_html:
                 st.markdown(brand_snapshot_html, unsafe_allow_html=True)
 
-    # --- ROW 3: COMPACT EXECUTIVE FOOTER BAR ---
+    # --- ROW 3: ANCHORED EXECUTIVE FOOTER BAR ---
     today_str = datetime.now().strftime("%A, %d %B %Y")
     fleet_ec = asset_pops["elastic_complain"]["total"]
     fleet_df = asset_pops["df_repeat"]["total"]
