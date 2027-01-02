@@ -1,16 +1,21 @@
 # ==============================================================================
 # monthly_dialogs.py
 # Executive Pop-up Modals (@st.dialog):
-#   1. Branch Performance Deep-Dive (All Active Branches Switcher + Top 5/10 TIDs)
+#   1. Branch Performance Deep-Dive (All Active Branches, Rate/ATM, Top 5/10 TIDs)
 #   2. National Chronic ATM Watchlist (> 3 Incidents) with Live Branch Filter
+#   + Automatic SLM Risk Badges: STALE SLM (>30d), NO SLM VISIT, & PENDING PART
 # ==============================================================================
 
 import html
+import re
 import pandas as pd
 import streamlit as st
 
 from monthly_config import COLORS
 from monthly_data import compute_affected_units, compute_metric_value
+
+PENDING_PART_RE = re.compile(r"(pending|indent|tunggu\s*part|menunggu\s*part)", re.IGNORECASE)
+STALE_SLM_DAYS = 30
 
 
 def _esc(val) -> str:
@@ -21,10 +26,58 @@ def _set_modal_limit(state_key: str, limit_val: int):
     st.session_state[state_key] = limit_val
 
 
-def _format_slm_cell(tid: str, slm_visit_map: dict) -> str:
+def _resolve_ref_date(m3: pd.Period | None, m3_str: str) -> pd.Timestamp:
+    """Uses end of review period (capped at today) so stale-SLM age is accurate for any selected month."""
+    today = pd.Timestamp.now().normalize()
+    if m3 is not None:
+        return min(today, m3.end_time.normalize())
+    try:
+        per = pd.Period(pd.to_datetime(m3_str, format="%B %Y"), freq="M")
+        return min(today, per.end_time.normalize())
+    except Exception:
+        return today
+
+
+def _parse_visit_dt(visit: dict) -> pd.Timestamp:
+    raw_iso = visit.get("tgl_iso", "")
+    if raw_iso:
+        dt = pd.to_datetime(raw_iso, errors="coerce")
+        if pd.notna(dt):
+            return dt.normalize()
+    raw_tgl = visit.get("tgl", "")
+    if raw_tgl and raw_tgl != "-":
+        dt = pd.to_datetime(raw_tgl, format="%d %b %Y", errors="coerce")
+        if pd.isna(dt):
+            dt = pd.to_datetime(raw_tgl, errors="coerce")
+        if pd.notna(dt):
+            return dt.normalize()
+    return pd.NaT
+
+
+def _format_slm_cell(tid: str, slm_visit_map: dict, ref_date: pd.Timestamp) -> str:
     visits = slm_visit_map.get(tid, [])[:2]
     if not visits:
-        return "<span style='color:#94A3B8; font-size:11px;'>No SLM visit recorded</span>"
+        return (
+            "<div class='slm-flags-row'><span class='badge-alert-stale'>⚠ NO SLM VISIT</span></div>"
+            "<span style='color:#94A3B8; font-size:11px;'>No SLM visit recorded</span>"
+        )
+
+    # Evaluate alerts strictly on the MOST RECENT SLM visit (avoids false alarms on resolved parts)
+    latest = visits[0]
+    flags = []
+
+    latest_dt = _parse_visit_dt(latest)
+    if pd.notna(latest_dt):
+        age_days = int((ref_date - latest_dt).days)
+        if age_days > STALE_SLM_DAYS:
+            flags.append(f"<span class='badge-alert-stale'>⚠ STALE SLM ({age_days}d)</span>")
+
+    latest_text = f"{latest.get('action', '')} {latest.get('part', '')}"
+    if PENDING_PART_RE.search(latest_text):
+        flags.append("<span class='badge-alert-pending'>⏳ PENDING PART</span>")
+
+    flags_html = f"<div class='slm-flags-row'>{''.join(flags)}</div>" if flags else ""
+
     parts = []
     for v in visits:
         v_type = v.get("type", "")
@@ -39,7 +92,7 @@ def _format_slm_cell(tid: str, slm_visit_map: dict) -> str:
             f"{part_line}"
             f"</div>"
         )
-    return "".join(parts)
+    return flags_html + "".join(parts)
 
 
 def _format_detail_cell(df_real: pd.DataFrame, tid: str) -> str:
@@ -65,12 +118,15 @@ def show_branch_detail_modal(
     tot_tid_global: int,
     calc_method: str,
     slm_visit_map: dict,
+    m3: pd.Period | None = None,
 ):
     if df_branches is None or df_branches.empty:
         st.info(f"No branch performance data available for {kat_name} in {m3_str}.")
         return
 
-    # Build ranked dropdown labels covering ALL active branches (Top 5 + beyond)
+    ref_date = _resolve_ref_date(m3, m3_str)
+
+    # Build ranked dropdown labels covering ALL active branches (with Rate/ATM)
     m3_short = m3_str[:3]
     branch_options = []
     branch_label_map = {}
@@ -79,14 +135,15 @@ def show_branch_detail_modal(
     for rank_idx, r in enumerate(df_branches.itertuples(index=False), start=1):
         cab = str(r.CABANG)
         mom_sign = "+" if r.MoM > 0 else ("-" if r.MoM < 0 else "")
+        rate_val = (r.M3 / r.TOTAL_ATM) if r.TOTAL_ATM > 0 else 0.0
+        rate_str = f"{rate_val:.2f}/ATM · " if r.TOTAL_ATM > 0 else ""
         branch_options.append(cab)
         branch_rank_map[cab] = rank_idx
         branch_label_map[cab] = (
             f"#{rank_idx}  {cab}  —  {int(r.M3):,} {m3_short} Incidents "
-            f"({mom_sign}{abs(r.MoM):.1f}% MoM)"
+            f"({rate_str}{mom_sign}{abs(r.MoM):.1f}% MoM)"
         )
 
-    # Seamless Branch Switcher at top of modal (defaults to Rank #1)
     sw_c1, sw_c2 = st.columns([1.45, 3.55], vertical_alignment="center", gap="small")
     with sw_c1:
         st.markdown(
@@ -107,7 +164,6 @@ def show_branch_detail_modal(
     branch_rank = branch_rank_map.get(selected_branch, 1)
     df_branch_m3 = df_m3[df_m3["CABANG"] == selected_branch]
 
-    # Dynamic Navy Header Banner
     header_html = (
         f"<div class='modal-header-bar'>"
         f"<div>"
@@ -119,10 +175,12 @@ def show_branch_detail_modal(
     )
     st.markdown(header_html, unsafe_allow_html=True)
 
-    # 5-Metric Executive KPI Strip (Always synchronized with Top 5 Table)
     br_fleet = int(branch_row["TOTAL_ATM"])
     br_freq = compute_metric_value(df_branch_m3, calc_method)
     br_tid = compute_affected_units(df_branch_m3, calc_method)
+    br_rate = (br_freq / br_fleet) if br_fleet > 0 else 0.0
+    rate_sub_html = f"<div class='modal-kpi-sub'>{br_rate:.2f} / ATM</div>" if br_fleet > 0 else ""
+
     pct_freq = (br_freq / tot_freq_global * 100.0) if tot_freq_global > 0 else 0.0
     pct_tid = (br_tid / tot_tid_global * 100.0) if tot_tid_global > 0 else 0.0
     mom_val = float(branch_row["MoM"])
@@ -133,7 +191,7 @@ def show_branch_detail_modal(
     kpi_strip_html = (
         f"<div class='modal-kpi-grid'>"
         f"<div class='modal-kpi-card'><div class='modal-kpi-lbl'>Branch Fleet</div><div class='modal-kpi-val'>{br_fleet}</div></div>"
-        f"<div class='modal-kpi-card'><div class='modal-kpi-lbl'>{_esc(m3_short)} Incidents</div><div class='modal-kpi-val'>{br_freq:,}</div></div>"
+        f"<div class='modal-kpi-card'><div class='modal-kpi-lbl'>{_esc(m3_short)} Incidents</div><div class='modal-kpi-val'>{br_freq:,}</div>{rate_sub_html}</div>"
         f"<div class='modal-kpi-card'><div class='modal-kpi-lbl'>Affected ATMs</div><div class='modal-kpi-val'>{br_tid}</div></div>"
         f"<div class='modal-kpi-card'><div class='modal-kpi-lbl'>Δ MoM</div><div class='modal-kpi-val' style='color:{mom_color};'>{mom_text}</div></div>"
         f"<div class='modal-kpi-card'><div class='modal-kpi-lbl'>Global Share</div><div class='modal-kpi-val' style='font-size:15px;'>{pct_freq:.1f}% Freq / {pct_tid:.1f}% Unit</div></div>"
@@ -168,7 +226,6 @@ def show_branch_detail_modal(
         st.info("No active problem TIDs remaining for this branch in this period.")
         return
 
-    # Default Top 5 + Seamless Callback Switch to Top 10
     limit_key = f"modal_top_n_{kat_name}_{m3_str}_{selected_branch}"
     if limit_key not in st.session_state or total_active_tids <= 5:
         st.session_state[limit_key] = 5
@@ -214,7 +271,7 @@ def show_branch_detail_modal(
         lok = str(meta_per_tid.at[tid, "LOKASI"]) if tid in meta_per_tid.index else "-"
         merk = str(meta_per_tid.at[tid, "MERK"]) if tid in meta_per_tid.index else "-"
         det_html = _format_detail_cell(df_real, tid)
-        slm_html = _format_slm_cell(tid, slm_visit_map)
+        slm_html = _format_slm_cell(tid, slm_visit_map, ref_date)
 
         rows_html.append(
             f"<tr>"
@@ -224,8 +281,8 @@ def show_branch_detail_modal(
             f"</td>"
             f"<td style='width:22%; text-align:left; padding-left:8px;'>{_esc(lok)}</td>"
             f"<td style='width:7%; color:{COLORS['red']}; font-weight:800; font-size:13px;'>{int(freq)}x</td>"
-            f"<td style='width:18%; text-align:left; font-size:11px;'>{det_html}</td>"
-            f"<td style='width:36%; text-align:left;'>{slm_html}</td>"
+            f"<td style='width:17%; text-align:left; font-size:11px;'>{det_html}</td>"
+            f"<td style='width:37%; text-align:left;'>{slm_html}</td>"
             f"</tr>"
         )
 
@@ -259,7 +316,10 @@ def show_chronic_watchlist_modal(
     tot_freq_global: int,
     calc_method: str,
     slm_visit_map: dict,
+    m3: pd.Period | None = None,
 ):
+    ref_date = _resolve_ref_date(m3, m3_str)
+
     header_html = (
         f"<div class='modal-header-bar modal-header-chronic'>"
         f"<div>"
@@ -346,18 +406,18 @@ def show_chronic_watchlist_modal(
     rows_html = []
     for rank, row in enumerate(df_view.itertuples(index=False), start=1):
         det_html = _format_detail_cell(df_real, row.TID)
-        slm_html = _format_slm_cell(row.TID, slm_visit_map)
+        slm_html = _format_slm_cell(row.TID, slm_visit_map, ref_date)
         rows_html.append(
             f"<tr>"
             f"<td style='width:4%; font-weight:700;'>{rank}</td>"
             f"<td style='width:12%; text-align:left; padding-left:8px;'>"
             f"<b style='color:#002B5C;'>{_esc(row.TID)}</b><br><span class='badge-merk'>{_esc(row.Brand)}</span>"
             f"</td>"
-            f"<td style='width:12%; font-weight:700; color:#002B5C;'>{_esc(row.Branch)}</td>"
-            f"<td style='width:20%; text-align:left; padding-left:8px;'>{_esc(row.Location)}</td>"
+            f"<td style='width:11%; font-weight:700; color:#002B5C;'>{_esc(row.Branch)}</td>"
+            f"<td style='width:19%; text-align:left; padding-left:8px;'>{_esc(row.Location)}</td>"
             f"<td style='width:7%; color:{COLORS['red']}; font-weight:800; font-size:13px;'>{row.Freq}x</td>"
             f"<td style='width:16%; text-align:left; font-size:11px;'>{det_html}</td>"
-            f"<td style='width:29%; text-align:left;'>{slm_html}</td>"
+            f"<td style='width:31%; text-align:left;'>{slm_html}</td>"
             f"</tr>"
         )
 
