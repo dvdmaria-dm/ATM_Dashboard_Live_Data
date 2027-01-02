@@ -1,7 +1,7 @@
 # ==============================================================================
 # monthly_data.py
-# gspread-First Data Engine (Preserves Alphanumeric T02... TIDs),
-# 3-Population Dynamic Fleet Engine (Weekly Standard), & Targeted Logistic Fetch
+# gspread-First Data Engine, 3-Population Dynamic Fleet Engine, TID Metadata,
+# & Overlay-Aware Vectorized Analytics
 # ==============================================================================
 
 import urllib.parse
@@ -75,10 +75,7 @@ def _rows_to_df(raw_rows: list) -> pd.DataFrame:
 
 
 def _fetch_sheet_df(spreadsheet_id: str, sheet_name: str) -> pd.DataFrame:
-    """
-    Fetches worksheet via gspread FIRST so mixed-type columns (e.g., numeric TIDs
-    mixed with 'T02...' ECP TIDs) are NEVER silently blanked by Google gviz.
-    """
+    """Fetches worksheet via gspread FIRST so alphanumeric 'T02...' TIDs are preserved."""
     client = get_gspread_client()
     if client:
         try:
@@ -196,21 +193,21 @@ def load_sync_status() -> dict:
 
 
 @st.cache_data(ttl=86400, show_spinner=False)
+def _load_status_garansi_raw() -> pd.DataFrame:
+    """Cached raw loader for Status Garansi (shared by Fleet Engine & TID Metadata)."""
+    return _fetch_sheet_df(V2_SPREADSHEET_ID, SHEET_V2_GARANSI)
+
+
+@st.cache_data(ttl=86400, show_spinner=False)
 def load_asset_populations() -> dict:
-    """
-    Computes the 3 standardized Weekly ATM fleet populations dynamically
-    from 'Status Garansi' via gspread-first (preserving all 'T02...' ECP TIDs):
-      1. elastic_complain : Non-Warranty CRO ATMs (~535-536 ATMs)
-      2. df_repeat        : Non-Warranty CRO + TID NON ECP + ATM (~468-470 ATMs)
-      3. out_flm          : All FLM ATMs (TID NON ECP + ATM, ~608 ATMs)
-    """
+    """Computes the 3 standardized Weekly ATM fleet populations dynamically."""
     empty_pops = {
         "elastic_complain": {"total": 0, "by_branch": {}},
         "df_repeat": {"total": 0, "by_branch": {}},
         "out_flm": {"total": 0, "by_branch": {}},
     }
 
-    df = _fetch_sheet_df(V2_SPREADSHEET_ID, SHEET_V2_GARANSI)
+    df = _load_status_garansi_raw()
     if df.empty:
         return empty_pops
 
@@ -256,6 +253,48 @@ def load_asset_populations() -> dict:
         "elastic_complain": _summarize((is_non_garansi_cro | is_cro_vendor) & is_atm),
         "df_repeat": _summarize((is_non_garansi_cro | is_cro_vendor) & is_non_ecp & is_atm),
         "out_flm": _summarize(is_non_ecp & is_atm),
+    }
+
+
+@st.cache_data(ttl=86400, show_spinner=False)
+def load_tid_metadata() -> dict:
+    """Returns {TID: {'branch', 'lokasi', 'merk'}} for ATM fleet from Status Garansi."""
+    df = _load_status_garansi_raw()
+    if df.empty:
+        return {}
+
+    col_map = {}
+    for c in df.columns:
+        key = c.strip().lower()
+        if key not in col_map:
+            col_map[key] = c
+
+    tid_col = col_map.get("tid")
+    cpc_col = col_map.get("pengelola_cpc")
+    lok_col = col_map.get("lokasi")
+    merk_col = col_map.get("merk")
+    ech_col = col_map.get("ech")
+
+    if not tid_col:
+        return {}
+
+    d = df.copy()
+    d["TID_CLEAN"] = _clean_tid(d[tid_col])
+    d["CABANG_CLEAN"] = _clean_branch(d[cpc_col]) if cpc_col else ""
+    d["LOK_CLEAN"] = d[lok_col].fillna("").astype(str).str.strip() if lok_col else "-"
+    d["MERK_CLEAN"] = d[merk_col].fillna("-").astype(str).str.strip().replace("", "-") if merk_col else "-"
+
+    if ech_col:
+        d = d[d[ech_col].fillna("").astype(str).str.strip().str.upper() == "ATM"]
+
+    d = d[d["TID_CLEAN"] != ""].drop_duplicates(subset=["TID_CLEAN"])
+    return {
+        row.TID_CLEAN: {
+            "branch": row.CABANG_CLEAN,
+            "lokasi": row.LOK_CLEAN,
+            "merk": row.MERK_CLEAN,
+        }
+        for row in d.itertuples(index=False)
     }
 
 
@@ -387,10 +426,7 @@ def load_logistic_range(sheet_name: str, range_name: str) -> pd.DataFrame:
 
 @st.cache_data(ttl=3600, show_spinner=False)
 def load_logistic_sheet_blocks(worksheet_name: str, fetch_range: str, block_slices: dict) -> dict:
-    """
-    Targeted single-range fetch (e.g., 'A1:W32' instead of full-sheet get_all_values),
-    with automatic row padding and gviz CSV fallback.
-    """
+    """Targeted single-range fetch with automatic row padding and gviz fallback."""
     out = {k: pd.DataFrame() for k in block_slices}
     raw = []
 
@@ -428,10 +464,9 @@ def load_logistic_sheet_blocks(worksheet_name: str, fetch_range: str, block_slic
 
 
 # ==========================================
-# 4. VECTORIZED ANALYTICS HELPERS
+# 4. OVERLAY-AWARE VECTORIZED ANALYTICS
 # ==========================================
 def get_latest_input(df_inputs: pd.DataFrame, bulan: str, kategori: str) -> tuple:
-    """Case-insensitive category match so 'OUT FLM' preserves legacy 'OUT Flm' records."""
     if df_inputs.empty or "Bulan" not in df_inputs.columns or "Kategori" not in df_inputs.columns:
         return "", 0, 0, 0, 0
     sub = df_inputs[
@@ -470,14 +505,37 @@ def calculate_mom(current: int, prev: int) -> tuple[float, str, str]:
     return 0.0, COLORS["slate"], "-"
 
 
-def compute_tiering(df_sub: pd.DataFrame, calc_method: str = "freq") -> tuple[int, int, int, int]:
+def _get_real_tid_counts(df_sub: pd.DataFrame, calc_method: str = "freq") -> pd.Series:
+    """Returns net positive counts per real TID (excludes branch-only overlays & 0-count TIDs)."""
     if df_sub.empty:
-        return 0, 0, 0, 0
-    if calc_method == "complain":
-        vc = df_sub.groupby("TID")["JUMLAH_COMPLAIN"].sum()
-        vc = vc[vc > 0]
+        return pd.Series(dtype=int)
+
+    if "_IS_REAL_TID" in df_sub.columns:
+        df_real = df_sub[df_sub["_IS_REAL_TID"] & (df_sub["TID"] != "")]
     else:
-        vc = df_sub["TID"].value_counts()
+        df_real = df_sub[df_sub["TID"] != ""]
+
+    if df_real.empty:
+        return pd.Series(dtype=int)
+
+    if "_VAL" in df_real.columns:
+        vc = df_real.groupby("TID")["_VAL"].sum()
+    elif calc_method == "complain":
+        vc = df_real.groupby("TID")["JUMLAH_COMPLAIN"].sum()
+    else:
+        vc = df_real["TID"].value_counts()
+
+    return vc[vc > 0].astype(int)
+
+
+def compute_affected_units(df_sub: pd.DataFrame, calc_method: str = "freq") -> int:
+    return int(len(_get_real_tid_counts(df_sub, calc_method)))
+
+
+def compute_tiering(df_sub: pd.DataFrame, calc_method: str = "freq") -> tuple[int, int, int, int]:
+    vc = _get_real_tid_counts(df_sub, calc_method)
+    if vc.empty:
+        return 0, 0, 0, 0
     t1 = int((vc == 1).sum())
     t23 = int(((vc >= 2) & (vc <= 3)).sum())
     t3 = int((vc > 3).sum())
@@ -487,8 +545,10 @@ def compute_tiering(df_sub: pd.DataFrame, calc_method: str = "freq") -> tuple[in
 def compute_metric_value(df_sub: pd.DataFrame, calc_method: str = "freq") -> int:
     if df_sub.empty:
         return 0
+    if "_VAL" in df_sub.columns:
+        return max(0, int(df_sub["_VAL"].sum()))
     if calc_method == "complain":
-        return int(df_sub["JUMLAH_COMPLAIN"].sum())
+        return max(0, int(df_sub["JUMLAH_COMPLAIN"].sum()))
     return int(len(df_sub))
 
 
@@ -500,7 +560,7 @@ def build_branch_summary(
     branch_asset_map: dict,
     calc_method: str = "freq",
 ) -> pd.DataFrame:
-    """Vectorized branch performance summary."""
+    """Vectorized branch performance summary (overlay-aware)."""
     if df_kat.empty:
         return pd.DataFrame()
 
@@ -508,8 +568,10 @@ def build_branch_summary(
     if df_3m.empty:
         return pd.DataFrame()
 
-    if calc_method == "complain":
-        piv = df_3m.groupby(["CABANG", "Periode"])["JUMLAH_COMPLAIN"].sum().unstack(fill_value=0)
+    if "_VAL" in df_3m.columns:
+        piv = df_3m.groupby(["CABANG", "Periode"])["_VAL"].sum().unstack(fill_value=0).clip(lower=0)
+    elif calc_method == "complain":
+        piv = df_3m.groupby(["CABANG", "Periode"])["JUMLAH_COMPLAIN"].sum().unstack(fill_value=0).clip(lower=0)
     else:
         piv = df_3m.groupby(["CABANG", "Periode"]).size().unstack(fill_value=0)
 
@@ -519,6 +581,11 @@ def build_branch_summary(
     summary["M2"] = piv[m2].astype(int) if m2 in piv.columns else 0
     summary["M3"] = piv[m3].astype(int) if m3 in piv.columns else 0
     summary = summary.reset_index()
+
+    # Drop branches that became 0 across all 3 months after negative adjustments
+    summary = summary[(summary["M1"] > 0) | (summary["M2"] > 0) | (summary["M3"] > 0)].copy()
+    if summary.empty:
+        return pd.DataFrame()
 
     moms = [calculate_mom(r.M3, r.M2) for r in summary.itertuples(index=False)]
     summary["MoM"] = [x[0] for x in moms]
